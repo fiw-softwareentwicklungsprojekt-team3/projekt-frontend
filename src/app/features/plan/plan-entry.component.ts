@@ -221,8 +221,9 @@ export class PlanEntryComponent {
     if (e.offerCode) {
       return e.offerName ? `${e.offerCode} – ${e.offerName}` : e.offerCode;
     }
-    if (e.courseCode) {
-      return e.courseTitle ? `${e.courseCode} – ${e.courseTitle}` : e.courseCode;
+        // Bei B63/B64 sind Kursnummer und Titel einzeln optional, also beide prüfen.
+    if (e.courseCode || e.courseTitle) {
+      return [e.courseCode, e.courseTitle].filter(Boolean).join(' – ');
     }
     return null;
   });

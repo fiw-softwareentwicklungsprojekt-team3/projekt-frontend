@@ -58,4 +58,20 @@ describe('PlanEntryComponent', () => {
 
     expect(gemeldet).toEqual([]);
   });
+
+    it('sollte einen freien Veranstaltungstitel auch ohne Kursnummer anzeigen', () => {
+    fixture.componentRef.setInput('eintrag', { ...eintrag, courseTitle: 'Rhetorik' });
+
+    expect(component.auswahlText()).toBe('Rhetorik');
+  });
+
+  it('sollte Kursnummer und Titel mit Gedankenstrich verbinden', () => {
+    fixture.componentRef.setInput('eintrag', {
+      ...eintrag,
+      courseCode: '12345',
+      courseTitle: 'Rhetorik',
+    });
+
+    expect(component.auswahlText()).toBe('12345 – Rhetorik');
+  });
 });

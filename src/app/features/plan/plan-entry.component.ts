@@ -2,7 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { PlanEntryDto } from '../../core/services/plan.service';
 import { Turnus, passtZumTurnus } from '../../core/semester/semester';
 
@@ -63,7 +63,7 @@ import { Turnus, passtZumTurnus } from '../../core/semester/semester';
             <mat-select
               [value]="null"
               [disabled]="gesperrt() || zielSemester().length === 0"
-              (selectionChange)="zielGewaehlt($event.value)"
+              (selectionChange)="zielGewaehlt($event)"
               [attr.aria-label]="eintrag().moduleCode + ' verschieben'"
             >
               @for (s of zielSemester(); track s) {
@@ -227,7 +227,14 @@ export class PlanEntryComponent {
     return null;
   });
 
-  zielGewaehlt(ziel: string | null): void {
+  /**
+   * Meldet das gewählte Zielsemester und setzt die Auswahl sofort zurück.
+   * Sonst bliebe das Semester nach einem abgelehnten PUT stehen, und ein zweiter Klick
+   * auf dasselbe Semester löste kein selectionChange mehr aus.
+   */
+  zielGewaehlt(event: MatSelectChange): void {
+    const ziel = event.value as string | null;
+    event.source.value = null;
     if (ziel) {
       this.verschieben.emit(ziel);
     }

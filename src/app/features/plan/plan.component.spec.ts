@@ -221,4 +221,31 @@ describe('PlanComponent', () => {
 
     expect(text()).toContain('Das Modul B11 ist bereits im Plan eingeplant.');
   });
+
+    it('sollte den Lade-Spinner nicht durch die Antwort einer anderen Spalte beenden', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(leererPlan);
+
+    // WS-Spalte öffnen, Antwort kommt noch nicht
+    component.formularOeffnen(component.spalten()[0]); // WS 2026
+    const wsAnfrage = httpMock.expectOne(
+      (r) => r.url === '/api/modules' && r.params.get('term') === 'WS',
+    );
+
+    // schnell zur SS-Spalte wechseln
+    component.formularOeffnen(component.spalten()[1]); // SS 2027
+    const ssAnfrage = httpMock.expectOne(
+      (r) => r.url === '/api/modules' && r.params.get('term') === 'SS',
+    );
+
+    // die alte WS-Antwort kommt zuerst: SS lädt weiterhin
+    wsAnfrage.flush([modul('B11', 'WS')]);
+    fixture.detectChanges();
+    expect(text()).toContain('Module werden geladen');
+
+    // erst die SS-Antwort beendet den Spinner
+    ssAnfrage.flush([modul('B21', 'SS')]);
+    fixture.detectChanges();
+    expect(text()).not.toContain('Module werden geladen');
+  });
 });

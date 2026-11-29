@@ -74,4 +74,27 @@ describe('PlanEntryComponent', () => {
 
     expect(component.auswahlText()).toBe('12345 – Rhetorik');
   });
+
+    it('sollte nur Semester mit passendem Turnus anbieten', () => {
+    fixture.componentRef.setInput('turnus', 'WS');
+
+    // Spalten WS 2026 bis SS 2028, Eintrag in WS 2026: kein SS, nicht WS 2026 selbst.
+    // WS 2028 kommt dazu, weil die letzte Spalte (SS 2028) nicht zum Turnus passt.
+    expect(component.zielSemester()).toEqual(['WS 2027', 'WS 2028']);
+  });
+
+  it('sollte das nächste passende Semester hinter der letzten Spalte anbieten', () => {
+    // Leerer Plan mit einem WS-Modul: Spalten WS 2026 und SS 2027.
+    fixture.componentRef.setInput('spalten', ['WS 2026', 'SS 2027']);
+    fixture.componentRef.setInput('turnus', 'WS');
+
+    expect(component.zielSemester()).toEqual(['WS 2027']);
+  });
+
+  it('sollte bei Turnus BEIDE keine zusätzliche Spalte anbieten', () => {
+    fixture.componentRef.setInput('spalten', ['WS 2026', 'SS 2027']);
+    fixture.componentRef.setInput('turnus', 'BEIDE');
+
+    expect(component.zielSemester()).toEqual(['SS 2027']);
+  });
 });

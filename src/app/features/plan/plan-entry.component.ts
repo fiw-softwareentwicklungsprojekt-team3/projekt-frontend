@@ -4,7 +4,13 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { PlanEntryDto } from '../../core/services/plan.service';
-import { Turnus, passtZumTurnus } from '../../core/semester/semester';
+import {
+  Turnus,
+  formatSemester,
+  naechstesSemester,
+  parseSemester,
+  passtZumTurnus,
+} from '../../core/semester/semester';
 
 /**
  * Ein Modul in einer Semesterspalte (US-40): Name, LP, gewähltes Angebot,
@@ -209,10 +215,21 @@ export class PlanEntryComponent {
   /** true, solange die Rückfrage „Wirklich entfernen?“ sichtbar ist. */
   readonly bestaetigen = signal(false);
 
-  /** Nur Semester mit passendem Turnus, ohne das aktuelle. */
+    /**
+   * Nur Semester mit passendem Turnus, ohne das aktuelle.
+   * Passt die letzte Spalte nicht zum Turnus (z. B. WS-Modul, letzte Spalte SS 2027),
+   * kommt das Semester danach dazu, damit man auch über die angezeigten Spalten
+   * hinaus verschieben kann. Nach dem PUT lädt die Seite neu und zeigt die neue Spalte.
+   */
   readonly zielSemester = computed(() => {
     const turnus = this.turnus() ?? 'BEIDE';
-    return this.spalten().filter((s) => s !== this.semester() && passtZumTurnus(turnus, s));
+    const spalten = this.spalten();
+    const letzte = spalten.at(-1);
+    const kandidaten =
+      letzte && !passtZumTurnus(turnus, letzte)
+        ? [...spalten, formatSemester(naechstesSemester(parseSemester(letzte)))]
+        : spalten;
+    return kandidaten.filter((s) => s !== this.semester() && passtZumTurnus(turnus, s));
   });
 
   /** Angebot oder freie Veranstaltung als eine Zeile, oder null. */

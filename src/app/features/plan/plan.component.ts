@@ -487,17 +487,26 @@ export class PlanComponent implements OnInit {
     this.moduleService.getModules({ term: spalte.art }).subscribe({
       next: (module) => {
         this.auswahlCache.set(spalte.art, module);
-        const offen = this.offeneSpalte();
-        if (offen && parseSemester(offen).art === spalte.art) {
+        // Nur die Spalte bedienen, die noch offen ist. Eine späte WS-Antwort
+        // darf den Spinner einer inzwischen geöffneten SS-Spalte nicht beenden.
+        if (this.offenFuer(spalte.art)) {
           this.auswahlModule.set(module);
+          this.auswahlLaedt.set(false);
         }
-        this.auswahlLaedt.set(false);
       },
       error: (fehler) => {
-        this.aktionsFehler.set(fehlermeldung(fehler, 'Die Module konnten nicht geladen werden.'));
-        this.auswahlLaedt.set(false);
+        if (this.offenFuer(spalte.art)) {
+          this.aktionsFehler.set(fehlermeldung(fehler, 'Die Module konnten nicht geladen werden.'));
+          this.auswahlLaedt.set(false);
+        }
       },
     });
+  }
+
+  /** true, wenn das Formular gerade in einer Spalte dieser Semesterart offen ist. */
+  private offenFuer(art: SemesterArt): boolean {
+    const offen = this.offeneSpalte();
+    return !!offen && parseSemester(offen).art === art;
   }
 
   formularSchliessen(): void {

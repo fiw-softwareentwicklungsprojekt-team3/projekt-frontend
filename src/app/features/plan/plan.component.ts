@@ -126,6 +126,7 @@ export interface SemesterSpalte {
               class="semester-card"
               [class.ueberlast]="spalte.lpLimitExceeded"
               [class.drop-ziel]="zielSpalte() === spalte.semester"
+              [class.drop-gesperrt]="spalteGesperrt(spalte)"
               [attr.aria-label]="spalte.semester"
             >
               <div class="semester-header">
@@ -146,6 +147,13 @@ export interface SemesterSpalte {
                 </div>
               }
 
+              @if (spalteGesperrt(spalte)) {
+                <div class="gesperrt-hinweis" role="status">
+                  <mat-icon>block</mat-icon>
+                  <span>Wird im {{ spalte.art }} nicht angeboten</span>
+                </div>
+              }
+
               <div
                 class="eintraege"
                 cdkDropList
@@ -161,7 +169,8 @@ export interface SemesterSpalte {
                     cdkDrag
                     [cdkDragData]="eintrag"
                     [cdkDragDisabled]="dragDeaktiviert()"
-                    (cdkDragEnded)="zielSpalte.set(null)"
+                    (cdkDragStarted)="dragGestartet(eintrag, spalte.semester)"
+                    (cdkDragEnded)="dragBeendet()"
                     [eintrag]="eintrag"
                     [semester]="spalte.semester"
                     [spalten]="spaltenNamen()"
@@ -355,6 +364,15 @@ export interface SemesterSpalte {
         background: #f4faeb;
         box-shadow: 0 0 0 2px color-mix(in srgb, var(--htw-green) 30%, transparent);
       }
+      .semester-card.drop-gesperrt {
+        border-style: solid;
+        border-color: var(--status-gesperrt);
+        background: #fdecea;
+        cursor: not-allowed;
+      }
+      .semester-card.drop-gesperrt:hover {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-gesperrt) 35%, transparent);
+      }
       .semester-header {
         display: flex;
         align-items: center;
@@ -385,6 +403,18 @@ export interface SemesterSpalte {
         color: #8a3d00;
         padding: 0.5rem;
         font-size: 0.85rem;
+      }
+      .gesperrt-hinweis {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        border: 1px solid var(--status-gesperrt);
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--status-gesperrt) 10%, white);
+        color: var(--status-gesperrt);
+        padding: 0.45rem 0.5rem;
+        font-size: 0.85rem;
+        font-weight: 500;
       }
       .eintraege,
       .hinzufuegen {
@@ -467,6 +497,8 @@ export class PlanComponent implements OnInit {
   protected readonly dragDeaktiviert = computed(() => this.beschaeftigt() || this.istMobil());
   /** Name der Zielspalte, über der die gezogene Modulkarte gerade schwebt. */
   protected readonly zielSpalte = signal<string | null>(null);
+  /** Aktuell gezogener Eintrag inkl. Quellsemester, oder null außerhalb eines Drags. */
+  protected readonly gezogen = signal<{ eintrag: PlanEntryDto; quellSemester: string } | null>(null);
   /** Codes aller Module mit Status BESTANDEN. */
   protected readonly bestanden = signal<ReadonlySet<string>>(new Set());
   /** Turnus pro Modulcode aus dem ganzen Katalog. */
@@ -647,7 +679,7 @@ export class PlanComponent implements OnInit {
   };
 
   abgelegt(event: CdkDragDrop<string, string, PlanEntryDto>): void {
-    this.zielSpalte.set(null);
+    this.dragBeendet();
     if (event.previousContainer === event.container) {
       return;
     }
@@ -657,6 +689,25 @@ export class PlanComponent implements OnInit {
       return;
     }
     this.verschieben(eintrag, zielSemester);
+  }
+
+  protected dragGestartet(eintrag: PlanEntryDto, quellSemester: string): void {
+    this.gezogen.set({ eintrag, quellSemester });
+  }
+
+  protected dragBeendet(): void {
+    this.gezogen.set(null);
+    this.zielSpalte.set(null);
+  }
+
+  /** true, wenn das aktuell gezogene Modul in dieser Spalte wegen falschem Turnus nicht erlaubt ist. */
+  protected spalteGesperrt(spalte: SemesterSpalte): boolean {
+    const aktiv = this.gezogen();
+    if (!aktiv || aktiv.quellSemester === spalte.semester) {
+      return false;
+    }
+    const turnus = this.turnusVon().get(aktiv.eintrag.moduleCode) ?? 'BEIDE';
+    return !passtZumTurnus(turnus, spalte.semester);
   }
 
   protected spalteBetreten(event: CdkDragEnter<string, unknown>): void {

@@ -582,4 +582,76 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel')).toBeNull();
   });
+
+  it('sollte beim Ziehen Spalten mit unpassendem Turnus als gesperrt markieren und danach zurücksetzen', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    const drag = dragElemente()[0];
+    drag.started.emit({ source: drag, event: new MouseEvent('mousedown') });
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const gesperrt = Array.from(element.querySelectorAll('.semester-card.drop-gesperrt')).map((el) =>
+      el.getAttribute('aria-label'),
+    );
+    expect(gesperrt).toEqual(['SS 2027', 'SS 2028']);
+
+    const hinweise = Array.from(element.querySelectorAll('.gesperrt-hinweis')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(hinweise.length).toBe(2);
+    expect(hinweise.every((t) => t?.includes('Wird im SS nicht angeboten'))).toBe(true);
+
+    const wsKarten = ['WS 2026', 'WS 2027'].map((s) =>
+      element.querySelector(`.semester-card[aria-label="${s}"]`),
+    );
+    for (const karte of wsKarten) {
+      expect(karte?.classList.contains('drop-gesperrt')).toBe(false);
+      expect(karte?.querySelector('.gesperrt-hinweis')).toBeNull();
+    }
+
+    drag.ended.emit({
+      source: drag,
+      distance: { x: 0, y: 0 },
+      dropPoint: { x: 0, y: 0 },
+      event: new MouseEvent('mouseup'),
+    });
+    fixture.detectChanges();
+
+    expect(element.querySelectorAll('.semester-card.drop-gesperrt').length).toBe(0);
+    expect(element.querySelectorAll('.gesperrt-hinweis').length).toBe(0);
+  });
+
+  it('sollte bei einem Modul mit Turnus BEIDE keine Spalte als gesperrt markieren', () => {
+    fixture.detectChanges();
+    const eintragB31: PlanEntryDto = { ...eintragB11, id: 11, moduleCode: 'B31', moduleName: 'Modul B31' };
+    startAnfragenBeantworten({
+      ...beispielPlan,
+      semesters: [
+        {
+          semester: 'WS 2026',
+          lp: 5,
+          sws: 4,
+          lpLimitExceeded: false,
+          entries: [eintragB31],
+        },
+        {
+          semester: 'WS 2027',
+          lp: 0,
+          sws: 0,
+          lpLimitExceeded: false,
+          entries: [],
+        },
+      ],
+    });
+
+    const drag = dragElemente()[0];
+    drag.started.emit({ source: drag, event: new MouseEvent('mousedown') });
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelectorAll('.semester-card.drop-gesperrt').length).toBe(0);
+    expect(element.querySelectorAll('.gesperrt-hinweis').length).toBe(0);
+  });
 });

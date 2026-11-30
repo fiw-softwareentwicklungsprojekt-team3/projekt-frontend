@@ -177,6 +177,7 @@ export interface SemesterSpalte {
                     [turnus]="turnusVon().get(eintrag.moduleCode) ?? null"
                     [bestanden]="bestanden().has(eintrag.moduleCode)"
                     [gesperrt]="beschaeftigt()"
+                    [ziehbar]="!istMobil()"
                     (verschieben)="verschieben(eintrag, $event)"
                     (entfernen)="entfernen(eintrag)"
                   />

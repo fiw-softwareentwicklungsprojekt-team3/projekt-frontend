@@ -535,6 +535,8 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
 
     expect(observeSpy).toHaveBeenCalledWith(APP_BREAKPOINTS.mobile);
     expect(dragElemente()[0].disabled).toBe(false);
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-plan-entry .grip')).not.toBeNull();
 
     breakpointSubject.next({
       matches: true,
@@ -543,8 +545,8 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     fixture.detectChanges();
 
     expect(dragElemente()[0].disabled).toBe(true);
-    const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('app-plan-entry mat-select')).not.toBeNull();
+    expect(element.querySelector('app-plan-entry .grip')).toBeNull();
 
     breakpointSubject.next({
       matches: false,
@@ -553,6 +555,7 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     fixture.detectChanges();
 
     expect(dragElemente()[0].disabled).toBe(false);
+    expect(element.querySelector('app-plan-entry .grip')).not.toBeNull();
   });
 
   it('sollte die Zielspalte beim Überfahren mit .drop-ziel hervorheben und beim Verlassen zurücksetzen', () => {

@@ -28,7 +28,10 @@ import {
       [class.eintrag--fehler]="!eintrag().prerequisitesMet"
     >
       <div class="kopf">
-        <div>
+        <div class="kopf-links">
+          @if (ziehbar()) {
+            <mat-icon class="grip" aria-hidden="true" title="Zum Verschieben ziehen">drag_indicator</mat-icon>
+          }
           <strong>{{ eintrag().moduleCode }}</strong>
           <span class="lp">{{ eintrag().lp }} LP</span>
           @if (bestanden()) {
@@ -118,8 +121,26 @@ import {
       .kopf {
         display: flex;
         justify-content: space-between;
-        align-items: baseline;
+        align-items: center;
         gap: 0.5rem;
+      }
+      .kopf-links {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .grip {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        line-height: 18px;
+        margin-left: -4px;
+        margin-right: 2px;
+        color: #999;
+        flex-shrink: 0;
+      }
+      .eintrag:hover .grip {
+        color: #555;
       }
       .lp,
       .fachsemester,
@@ -211,6 +232,8 @@ export class PlanEntryComponent {
   readonly bestanden = input(false);
   /** true, solange eine Aktion läuft; sperrt die Bedienelemente. */
   readonly gesperrt = input(false);
+  /** true ab 600 px: zeigt das Grip-Symbol als Hinweis auf Drag-and-drop. */
+  readonly ziehbar = input(false);
 
   readonly verschieben = output<string>();
   readonly entfernen = output<void>();

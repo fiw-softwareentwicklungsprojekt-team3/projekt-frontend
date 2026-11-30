@@ -93,6 +93,9 @@ import {
   `,
   styles: [
     `
+      :host {
+        display: block;
+      }
       /* Farben aus den Design-Regeln (E10.1, styles.scss):
          FEHLER = --status-gesperrt (Rot), WARNUNG = --status-warnung (Orange),
          HINWEIS = --status-belegt (Blau), bestanden = --status-bestanden (Grün) */

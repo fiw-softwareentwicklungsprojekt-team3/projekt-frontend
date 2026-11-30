@@ -1,4 +1,14 @@
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragEnter,
+  CdkDragExit,
+  CdkDropList,
+  DragDropModule,
+} from '@angular/cdk/drag-drop';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -6,8 +16,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { Observable, catchError, forkJoin, of, switchMap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import { ModuleDetailDto, ModuleDto, ModuleService } from '../../core/services/module.service';
 import {
   PlanEntryDto,
@@ -16,7 +27,13 @@ import {
   PlanService,
 } from '../../core/services/plan.service';
 import { ResultService } from '../../core/services/result.service';
-import { SemesterArt, Turnus, parseSemester, semesterSpalten } from '../../core/semester/semester';
+import {
+  SemesterArt,
+  Turnus,
+  parseSemester,
+  passtZumTurnus,
+  semesterSpalten,
+} from '../../core/semester/semester';
 import { PlanEntryComponent } from './plan-entry.component';
 
 /** Eine angezeigte Semesterspalte, auch für Semester ohne Einträge. */
@@ -42,13 +59,14 @@ export interface SemesterSpalte {
  * - GET /api/modules?term=WS|SS: Modulauswahl einer Spalte
  * - GET /api/modules/{code}: Angebote (offers) eines Moduls mit Auswahl
  *
- * Nach jedem Hinzufügen, Verschieben und Entfernen wird GET /api/plan neu geladen,
- * damit LP-Summen und Verstöße immer vom Backend kommen.
+ * Nach jedem Hinzufügen, Verschieben (per Auswahl oder Drag-and-drop, US-64) und Entfernen
+ * wird GET /api/plan neu geladen, damit LP-Summen und Verstöße immer vom Backend kommen.
  */
 @Component({
   selector: 'app-plan',
   standalone: true,
   imports: [
+    DragDropModule,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -102,11 +120,12 @@ export interface SemesterSpalte {
           </div>
         }
 
-        <div class="semester-liste" [class.beschaeftigt]="beschaeftigt()">
+        <div class="semester-liste" cdkDropListGroup [class.beschaeftigt]="beschaeftigt()">
           @for (spalte of spalten(); track spalte.semester) {
             <article
               class="semester-card"
               [class.ueberlast]="spalte.lpLimitExceeded"
+              [class.drop-ziel]="zielSpalte() === spalte.semester"
               [attr.aria-label]="spalte.semester"
             >
               <div class="semester-header">
@@ -127,9 +146,22 @@ export interface SemesterSpalte {
                 </div>
               }
 
-              <div class="eintraege">
+              <div
+                class="eintraege"
+                cdkDropList
+                [cdkDropListData]="spalte.semester"
+                [cdkDropListEnterPredicate]="kannAblegen"
+                [cdkDropListSortingDisabled]="true"
+                (cdkDropListEntered)="spalteBetreten($event)"
+                (cdkDropListExited)="spalteVerlassen($event)"
+                (cdkDropListDropped)="abgelegt($event)"
+              >
                 @for (eintrag of spalte.entries; track eintrag.id) {
                   <app-plan-entry
+                    cdkDrag
+                    [cdkDragData]="eintrag"
+                    [cdkDragDisabled]="dragDeaktiviert()"
+                    (cdkDragEnded)="zielSpalte.set(null)"
                     [eintrag]="eintrag"
                     [semester]="spalte.semester"
                     [spalten]="spaltenNamen()"
@@ -305,9 +337,23 @@ export interface SemesterSpalte {
         border-radius: 10px;
         background: white;
         padding: 1rem;
+        transition:
+          border-color 150ms ease,
+          background-color 150ms ease,
+          box-shadow 150ms ease;
       }
       .semester-card.ueberlast {
         border-color: var(--status-warnung);
+      }
+      .semester-card:has(.eintraege.cdk-drop-list-receiving) {
+        border-style: dashed;
+        border-color: color-mix(in srgb, var(--htw-green) 60%, #ddd);
+      }
+      .semester-card.drop-ziel {
+        border-style: solid;
+        border-color: var(--htw-green);
+        background: #f4faeb;
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--htw-green) 30%, transparent);
       }
       .semester-header {
         display: flex;
@@ -346,6 +392,31 @@ export interface SemesterSpalte {
         flex-direction: column;
         gap: 0.5rem;
       }
+      .eintraege {
+        min-height: 3.5rem;
+      }
+      app-plan-entry.cdk-drag:not(.cdk-drag-disabled) {
+        cursor: grab;
+      }
+      app-plan-entry.cdk-drag:not(.cdk-drag-disabled):active {
+        cursor: grabbing;
+      }
+      .cdk-drag-preview {
+        box-sizing: border-box;
+        border-radius: 6px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+        opacity: 0.95;
+        cursor: grabbing;
+      }
+      .cdk-drag-placeholder {
+        opacity: 0.35;
+        border: 2px dashed var(--htw-green);
+        border-radius: 6px;
+        box-sizing: border-box;
+      }
+      .cdk-drag-animating {
+        transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+      }
       .hinzufuegen {
         border: 1px dashed #bbb;
         border-radius: 6px;
@@ -360,7 +431,7 @@ export interface SemesterSpalte {
        .plus {
         width: 100%;
       }
-      @media (max-width: 600px) {
+      @media (max-width: 599.98px) {
         .semester-liste {
           flex-direction: column;
           align-items: stretch;
@@ -378,6 +449,7 @@ export class PlanComponent implements OnInit {
   private readonly planService = inject(PlanService);
   private readonly moduleService = inject(ModuleService);
   private readonly resultService = inject(ResultService);
+  private readonly breakpointObserver = inject(BreakpointObserver);
 
   // --- Zustand der Seite (Grundgerüst aus #42) ---
   protected readonly plan = signal<PlanResponse | null>(null);
@@ -387,6 +459,14 @@ export class PlanComponent implements OnInit {
   protected readonly aktionsFehler = signal('');
   /** true, solange eine Aktion läuft. */
   protected readonly beschaeftigt = signal(false);
+  /** Unter 600 px stehen die Spalten untereinander; dort ist nur das Dropdown aktiv. */
+  protected readonly istMobil = toSignal(
+    this.breakpointObserver.observe(APP_BREAKPOINTS.mobile).pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
+  protected readonly dragDeaktiviert = computed(() => this.beschaeftigt() || this.istMobil());
+  /** Name der Zielspalte, über der die gezogene Modulkarte gerade schwebt. */
+  protected readonly zielSpalte = signal<string | null>(null);
   /** Codes aller Module mit Status BESTANDEN. */
   protected readonly bestanden = signal<ReadonlySet<string>>(new Set());
   /** Turnus pro Modulcode aus dem ganzen Katalog. */
@@ -551,6 +631,47 @@ export class PlanComponent implements OnInit {
   }
 
   // --- Verschieben und Entfernen ---
+
+  /** Lässt beim Drag-and-drop nur Spalten mit passendem Turnus zu (unbekannter Turnus = überall erlaubt). */
+  readonly kannAblegen = (drag: CdkDrag<PlanEntryDto>, drop: CdkDropList<string>): boolean => {
+    const eintrag = drag.data;
+    const zielSemester = drop.data;
+    if (!eintrag || !zielSemester) {
+      return false;
+    }
+    if (drag.dropContainer && drag.dropContainer === drop) {
+      return true;
+    }
+    const turnus = this.turnusVon().get(eintrag.moduleCode) ?? 'BEIDE';
+    return passtZumTurnus(turnus, zielSemester);
+  };
+
+  abgelegt(event: CdkDragDrop<string, string, PlanEntryDto>): void {
+    this.zielSpalte.set(null);
+    if (event.previousContainer === event.container) {
+      return;
+    }
+    const zielSemester = event.container.data;
+    const eintrag = event.item.data;
+    if (!eintrag || !zielSemester || event.previousContainer.data === zielSemester) {
+      return;
+    }
+    this.verschieben(eintrag, zielSemester);
+  }
+
+  protected spalteBetreten(event: CdkDragEnter<string, unknown>): void {
+    if (event.container !== event.item.dropContainer) {
+      this.zielSpalte.set(event.container.data);
+    } else {
+      this.zielSpalte.set(null);
+    }
+  }
+
+  protected spalteVerlassen(event: CdkDragExit<string, unknown>): void {
+    if (this.zielSpalte() === event.container.data) {
+      this.zielSpalte.set(null);
+    }
+  }
 
   verschieben(eintrag: PlanEntryDto, zielSemester: string): void {
     // Gleicher Body wie POST; Angebot und Veranstaltung bleiben erhalten.

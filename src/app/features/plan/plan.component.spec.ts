@@ -1,8 +1,14 @@
+import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { BehaviorSubject } from 'rxjs';
+import { vi } from 'vitest';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import { ModuleDto } from '../../core/services/module.service';
-import { PlanResponse } from '../../core/services/plan.service';
+import { PlanEntryDto, PlanResponse } from '../../core/services/plan.service';
 import { PlanComponent } from './plan.component';
 
 describe('PlanComponent', () => {
@@ -247,5 +253,333 @@ describe('PlanComponent', () => {
     ssAnfrage.flush([modul('B21', 'SS')]);
     fixture.detectChanges();
     expect(text()).not.toContain('Module werden geladen');
+  });
+});
+
+describe('PlanComponent – Drag-and-Drop (US-64)', () => {
+  let fixture: ComponentFixture<PlanComponent>;
+  let component: PlanComponent;
+  let httpMock: HttpTestingController;
+  let breakpointSubject: BehaviorSubject<BreakpointState>;
+  let observeSpy: ReturnType<typeof vi.fn>;
+
+  const eintragB11: PlanEntryDto = {
+    id: 10,
+    moduleCode: 'B11',
+    moduleName: 'Programmierung 1',
+    lp: 6,
+    recommendedSemester: 1,
+    offerCode: 'O1',
+    offerName: 'Gruppe 1',
+    courseCode: null,
+    courseTitle: null,
+    prerequisitesMet: true,
+    violations: [],
+  };
+
+  const modul = (code: string, term: ModuleDto['term']): ModuleDto => ({
+    code,
+    name: `Modul ${code}`,
+    semester: 1,
+    type: 'P',
+    lp: 5,
+    lectureHours: 2,
+    exerciseHours: 2,
+    term,
+  });
+
+  const beispielPlan: PlanResponse = {
+    startSemester: 'WS 2026',
+    totalLp: 6,
+    maxLpPerSemester: 30,
+    semesters: [
+      {
+        semester: 'WS 2026',
+        lp: 6,
+        sws: 4,
+        lpLimitExceeded: false,
+        entries: [eintragB11],
+      },
+      {
+        semester: 'WS 2027',
+        lp: 0,
+        sws: 0,
+        lpLimitExceeded: false,
+        entries: [],
+      },
+    ],
+  };
+
+  function startAnfragenBeantworten(
+    plan: PlanResponse,
+    katalog: ModuleDto[] = [modul('B11', 'WS'), modul('B21', 'SS'), modul('B31', 'BEIDE')],
+  ): void {
+    httpMock.expectOne('/api/plan').flush(plan);
+    httpMock.expectOne('/api/results').flush([]);
+    httpMock
+      .expectOne((r) => r.url === '/api/modules' && r.params.keys().length === 0)
+      .flush(katalog);
+    fixture.detectChanges();
+  }
+
+  function dropListen(): CdkDropList<string>[] {
+    return fixture.debugElement
+      .queryAll(By.directive(CdkDropList))
+      .map((de) => de.injector.get(CdkDropList) as CdkDropList<string>);
+  }
+
+  function dragElemente(): CdkDrag<PlanEntryDto>[] {
+    return fixture.debugElement
+      .queryAll(By.directive(CdkDrag))
+      .map((de) => de.injector.get(CdkDrag) as CdkDrag<PlanEntryDto>);
+  }
+
+  beforeEach(async () => {
+    breakpointSubject = new BehaviorSubject<BreakpointState>({
+      matches: false,
+      breakpoints: {},
+    });
+    observeSpy = vi.fn().mockReturnValue(breakpointSubject.asObservable());
+
+    await TestBed.configureTestingModule({
+      imports: [PlanComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: BreakpointObserver,
+          useValue: { observe: observeSpy },
+        },
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(PlanComponent);
+    component = fixture.componentInstance;
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('sollte beim Drop in eine andere Spalte PUT /api/plan/entries/{id} senden und den Plan neu laden', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    const listen = dropListen();
+    const quellListe = listen.find((l) => l.data === 'WS 2026')!;
+    const zielListe = listen.find((l) => l.data === 'WS 2027')!;
+    const drag = dragElemente()[0];
+
+    zielListe.dropped.emit({
+      previousIndex: 0,
+      currentIndex: 0,
+      item: drag,
+      container: zielListe,
+      previousContainer: quellListe,
+      isPointerOverContainer: true,
+      distance: { x: 300, y: 0 },
+      dropPoint: { x: 400, y: 100 },
+      event: new MouseEvent('mouseup'),
+    } as CdkDragDrop<string, string, PlanEntryDto>);
+
+    const put = httpMock.expectOne({ method: 'PUT', url: '/api/plan/entries/10' });
+    expect(put.request.body).toEqual({
+      moduleCode: 'B11',
+      semester: 'WS 2027',
+      offerCode: 'O1',
+      courseCode: null,
+      courseTitle: null,
+    });
+    put.flush({ ...eintragB11 });
+
+    const aktualisierterPlan: PlanResponse = {
+      startSemester: 'WS 2026',
+      totalLp: 6,
+      maxLpPerSemester: 30,
+      semesters: [
+        {
+          semester: 'WS 2027',
+          lp: 6,
+          sws: 4,
+          lpLimitExceeded: false,
+          entries: [eintragB11],
+        },
+      ],
+    };
+    httpMock.expectOne('/api/plan').flush(aktualisierterPlan);
+    fixture.detectChanges();
+
+    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([]);
+    expect(component.spalten().find((s) => s.semester === 'WS 2027')?.entries).toEqual([eintragB11]);
+    expect(component.spalten().find((s) => s.semester === 'WS 2027')?.lp).toBe(6);
+    expect(component.spalten().find((s) => s.semester === 'WS 2027')?.sws).toBe(4);
+  });
+
+  it('sollte beim Drop in dieselbe Spalte keine Anfrage senden', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    const listen = dropListen();
+    const quellListe = listen.find((l) => l.data === 'WS 2026')!;
+    const drag = dragElemente()[0];
+
+    quellListe.dropped.emit({
+      previousIndex: 0,
+      currentIndex: 0,
+      item: drag,
+      container: quellListe,
+      previousContainer: quellListe,
+      isPointerOverContainer: true,
+      distance: { x: 0, y: 10 },
+      dropPoint: { x: 100, y: 100 },
+      event: new MouseEvent('mouseup'),
+    } as CdkDragDrop<string, string, PlanEntryDto>);
+
+    httpMock.expectNone({ method: 'PUT', url: '/api/plan/entries/10' });
+    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([eintragB11]);
+  });
+
+  it('sollte bei abgelehntem PUT die Fehlermeldung anzeigen und den Eintrag in der alten Spalte belassen', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    const listen = dropListen();
+    const quellListe = listen.find((l) => l.data === 'WS 2026')!;
+    const zielListe = listen.find((l) => l.data === 'WS 2027')!;
+    const drag = dragElemente()[0];
+
+    zielListe.dropped.emit({
+      previousIndex: 0,
+      currentIndex: 0,
+      item: drag,
+      container: zielListe,
+      previousContainer: quellListe,
+      isPointerOverContainer: true,
+      distance: { x: 300, y: 0 },
+      dropPoint: { x: 400, y: 100 },
+      event: new MouseEvent('mouseup'),
+    } as CdkDragDrop<string, string, PlanEntryDto>);
+
+    httpMock
+      .expectOne({ method: 'PUT', url: '/api/plan/entries/10' })
+      .flush(
+        { message: 'Das Modul darf nicht in dieses Semester verschoben werden.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Das Modul darf nicht in dieses Semester verschoben werden.',
+    );
+    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([eintragB11]);
+    expect(component.spalten().find((s) => s.semester === 'WS 2027')?.entries).toEqual([]);
+  });
+
+  it('sollte im Predicate nur Spalten mit passendem Turnus zulassen', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    const listen = dropListen();
+    const wsListe = listen.find((l) => l.data === 'WS 2027')!;
+    const ssListe = listen.find((l) => l.data === 'SS 2027')!;
+
+    for (const liste of listen) {
+      expect(liste.enterPredicate).toBe(component.kannAblegen);
+    }
+
+    const fakeDrag = (moduleCode: string) =>
+      ({ data: { ...eintragB11, moduleCode } }) as unknown as CdkDrag<PlanEntryDto>;
+
+    // WS-Modul
+    expect(component.kannAblegen(fakeDrag('B11'), wsListe)).toBe(true);
+    expect(component.kannAblegen(fakeDrag('B11'), ssListe)).toBe(false);
+
+    // SS-Modul
+    expect(component.kannAblegen(fakeDrag('B21'), ssListe)).toBe(true);
+    expect(component.kannAblegen(fakeDrag('B21'), wsListe)).toBe(false);
+
+    // BEIDE-Modul
+    expect(component.kannAblegen(fakeDrag('B31'), wsListe)).toBe(true);
+    expect(component.kannAblegen(fakeDrag('B31'), ssListe)).toBe(true);
+
+    // Unbekannter Turnus (nicht im Katalog)
+    expect(component.kannAblegen(fakeDrag('UNBEKANNT'), wsListe)).toBe(true);
+    expect(component.kannAblegen(fakeDrag('UNBEKANNT'), ssListe)).toBe(true);
+  });
+
+  it('sollte Drag-and-Drop sperren, solange beschaeftigt() gilt', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    expect(dragElemente()[0].disabled).toBe(false);
+
+    component.verschieben(eintragB11, 'WS 2027');
+    fixture.detectChanges();
+
+    expect(dragElemente()[0].disabled).toBe(true);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-plan-entry.cdk-drag-disabled'),
+    ).not.toBeNull();
+
+    httpMock.expectOne({ method: 'PUT', url: '/api/plan/entries/10' }).flush({ ...eintragB11 });
+    httpMock.expectOne('/api/plan').flush(beispielPlan);
+    fixture.detectChanges();
+
+    expect(dragElemente()[0].disabled).toBe(false);
+  });
+
+  it('sollte unter 600 px Drag-and-Drop deaktivieren und das Dropdown behalten', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    expect(observeSpy).toHaveBeenCalledWith(APP_BREAKPOINTS.mobile);
+    expect(dragElemente()[0].disabled).toBe(false);
+
+    breakpointSubject.next({
+      matches: true,
+      breakpoints: { [APP_BREAKPOINTS.mobile]: true },
+    });
+    fixture.detectChanges();
+
+    expect(dragElemente()[0].disabled).toBe(true);
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-plan-entry mat-select')).not.toBeNull();
+
+    breakpointSubject.next({
+      matches: false,
+      breakpoints: {},
+    });
+    fixture.detectChanges();
+
+    expect(dragElemente()[0].disabled).toBe(false);
+  });
+
+  it('sollte die Zielspalte beim Überfahren mit .drop-ziel hervorheben und beim Verlassen zurücksetzen', () => {
+    fixture.detectChanges();
+    startAnfragenBeantworten(beispielPlan);
+
+    const listen = dropListen();
+    const quellListe = listen.find((l) => l.data === 'WS 2026')!;
+    const zielListe = listen.find((l) => l.data === 'WS 2027')!;
+    const drag = dragElemente()[0] as unknown as CdkDrag<string>;
+
+    // Eigene Quellspalte wird nicht als Drop-Ziel hervorgehoben
+    quellListe.entered.emit({ container: quellListe, item: drag, currentIndex: 0 });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel')).toBeNull();
+
+    // Fremde Zielspalte erhält .drop-ziel
+    zielListe.entered.emit({ container: zielListe, item: drag, currentIndex: 0 });
+    fixture.detectChanges();
+    const hervorgehoben = (fixture.nativeElement as HTMLElement).querySelector(
+      '.semester-card.drop-ziel',
+    );
+    expect(hervorgehoben?.getAttribute('aria-label')).toBe('WS 2027');
+
+    // Beim Verlassen verschwindet .drop-ziel wieder
+    zielListe.exited.emit({ container: zielListe, item: drag });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel')).toBeNull();
   });
 });

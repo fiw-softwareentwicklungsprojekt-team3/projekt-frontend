@@ -416,6 +416,10 @@ export interface SemesterSpalte {
         font-size: 0.85rem;
         font-weight: 500;
       }
+      .warnung mat-icon,
+      .gesperrt-hinweis mat-icon {
+        flex-shrink: 0;
+      }
       .eintraege,
       .hinzufuegen {
         display: flex;

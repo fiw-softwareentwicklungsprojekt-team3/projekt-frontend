@@ -4,6 +4,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { PlanEntryDto } from '../../core/services/plan.service';
+import { ResultResponse } from '../../core/services/result.service';
 import {
   Turnus,
   formatSemester,
@@ -77,6 +78,15 @@ import {
               }
             </mat-select>
           </mat-form-field>
+          <button
+            mat-button
+            type="button"
+            class="leistung"
+            [disabled]="gesperrt()"
+            (click)="leistungOeffnen.emit()"
+          >
+            {{ leistung() ? 'Leistung bearbeiten' : 'Leistung eintragen' }}
+          </button>
           <button
             mat-icon-button
             type="button"
@@ -182,6 +192,9 @@ import {
         gap: 0.25rem;
         margin-top: 0.25rem;
       }
+      .aktionen {
+        flex-wrap: wrap;
+      }
       .verschieben {
         flex: 1;
         min-width: 0;
@@ -206,11 +219,15 @@ export class PlanEntryComponent {
   /** Turnus aus dem Katalog; null, wenn unbekannt (dann sind alle Semester erlaubt). */
   readonly turnus = input<Turnus | null>(null);
   readonly bestanden = input(false);
+  /** Bestehende Leistung zum Modul; null, wenn noch keine eingetragen ist. */
+  readonly leistung = input<ResultResponse | null>(null);
   /** true, solange eine Aktion läuft; sperrt die Bedienelemente. */
   readonly gesperrt = input(false);
 
   readonly verschieben = output<string>();
   readonly entfernen = output<void>();
+  /** Wunsch, die Leistung einzutragen oder zu bearbeiten (öffnet den Dialog in der Seite). */
+  readonly leistungOeffnen = output<void>();
 
   /** true, solange die Rückfrage „Wirklich entfernen?“ sichtbar ist. */
   readonly bestaetigen = signal(false);

@@ -356,6 +356,7 @@ export class ResultDialogComponent implements OnInit {
     this.kursNummer.set('');
     this.kursTitel.set('');
     this.feldFehler.set({});
+    this.allgemeinerFehler.set('');
     this.detailLaden(code);
   }
 
@@ -423,12 +424,23 @@ export class ResultDialogComponent implements OnInit {
 
   // --- Hilfen ---
 
-  /** Lädt die Moduldetails (GET /api/modules/{code}); sie bestimmen graded und die Wahlangebote. */
+  /**
+   * Lädt die Moduldetails (GET /api/modules/{code}); sie bestimmen graded und die Wahlangebote.
+   * Antworten für ein inzwischen abgewähltes Modul werden verworfen, damit eine langsame
+   * Antwort die Details des aktuell gewählten Moduls nicht überschreibt.
+   */
   private detailLaden(code: string): void {
     this.moduleService.getModule(code).subscribe({
-      next: (detail) => this.detail.set(detail),
-      error: (fehler) =>
-        this.allgemeinerFehler.set(fehlermeldung(fehler, 'Das Modul konnte nicht geladen werden.')),
+      next: (detail) => {
+        if (this.moduleCode() === code) {
+          this.detail.set(detail);
+        }
+      },
+      error: (fehler) => {
+        if (this.moduleCode() === code) {
+          this.allgemeinerFehler.set(fehlermeldung(fehler, 'Das Modul konnte nicht geladen werden.'));
+        }
+      },
     });
   }
 

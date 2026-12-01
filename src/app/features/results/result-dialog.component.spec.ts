@@ -319,4 +319,30 @@ describe('ResultDialogComponent', () => {
 
     expect(TestBed.inject(AuthService).sitzungPruefen).not.toHaveBeenCalled();
   });
+
+  it('sollte bei schnellem Modulwechsel nur die Details des zuletzt gewählten Moduls übernehmen', () => {
+    erzeugen({ moduleCode: null, bestehend: null });
+
+    component.moduleGewaehlt('B43');
+    component.moduleGewaehlt('B11');
+    // Die Antwort für B11 kommt zuerst, die verspätete für B43 darf sie nicht überschreiben.
+    httpMock.expectOne('/api/modules/B11').flush(detailFuer('B11'));
+    httpMock.expectOne('/api/modules/B43').flush(detailFuer('B43', { graded: false }));
+
+    expect(component.detail()?.code).toBe('B11');
+  });
+
+  it('sollte die Fehlermeldung beim Laden eines Moduls beim nächsten Modulwechsel zurücksetzen', () => {
+    erzeugen({ moduleCode: null, bestehend: null });
+
+    component.moduleGewaehlt('B43');
+    httpMock
+      .expectOne('/api/modules/B43')
+      .flush({ message: 'Modul nicht gefunden.' }, { status: 404, statusText: 'Not Found' });
+    expect(component.allgemeinerFehler()).toContain('Modul nicht gefunden.');
+
+    component.moduleGewaehlt('B11');
+    expect(component.allgemeinerFehler()).toBe('');
+    httpMock.expectOne('/api/modules/B11').flush(detailFuer('B11'));
+  });
 });

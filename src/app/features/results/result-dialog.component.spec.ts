@@ -345,4 +345,15 @@ describe('ResultDialogComponent', () => {
     expect(component.allgemeinerFehler()).toBe('');
     httpMock.expectOne('/api/modules/B11').flush(detailFuer('B11'));
   });
+
+  it('sollte bei doppeltem Klick auf „Endgültig löschen“ nur einmal DELETE senden', () => {
+    erzeugen({ moduleCode: 'B11', bestehend: nichtBestanden }, detailFuer('B11'));
+
+    component.loeschenBestaetigt();
+    // Der zweite Aufruf kommt, solange das Löschen noch läuft, und muss wirkungslos bleiben.
+    component.loeschenBestaetigt();
+
+    httpMock.expectOne('/api/results/B11').flush(null, { status: 204, statusText: 'No Content' });
+    expect(schliessen).toHaveBeenCalledTimes(1);
+  });
 });

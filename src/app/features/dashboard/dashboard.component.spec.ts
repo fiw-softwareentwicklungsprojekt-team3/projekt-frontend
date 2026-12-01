@@ -328,6 +328,46 @@ describe('DashboardComponent', () => {
       expect(alert.textContent).toContain('Ungültige Kohorte');
     });
 
+    it('zeigt einen eigenen Spinner, solange die Module laden', () => {
+      fixture.detectChanges();
+      httpMock.expectOne('/api/statistics/cohorts').flush([kohorte('WS 2023')]);
+      fixture.detectChanges();
+
+      const bereich = () => fixture.nativeElement.querySelector('.modul-auswertung') as HTMLElement;
+      expect(bereich().querySelector('mat-spinner')).toBeTruthy();
+      expect(bereich().textContent).toContain('Modul-Statistiken werden geladen');
+      expect(karten().length).toBe(1);
+
+      httpMock.expectOne(istModulRequest).flush([modul('B11')]);
+      fixture.detectChanges();
+
+      expect(bereich().querySelector('mat-spinner')).toBeNull();
+      expect(zeilen().length).toBe(1);
+    });
+
+    it('zeigt einen Hinweis, wenn das Backend eine leere Liste liefert', () => {
+      laden([kohorte('WS 2023')], []);
+
+      expect(text()).toContain('Keine Modul-Statistiken für diese Auswahl vorhanden.');
+      expect(fixture.nativeElement.querySelector('table.modul-tabelle')).toBeNull();
+      expect(karten().length).toBe(1);
+    });
+
+    it('zeigt bei Status 0 einen Verbindungshinweis in der Modul-Auswertung', () => {
+      fixture.detectChanges();
+      httpMock.expectOne('/api/statistics/cohorts').flush([kohorte('WS 2023')]);
+      httpMock
+        .expectOne(istModulRequest)
+        .error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+      fixture.detectChanges();
+
+      const alert = fixture.nativeElement.querySelector(
+        '.modul-auswertung [role="alert"]',
+      ) as HTMLElement;
+      expect(alert.textContent).toContain('Der Server ist gerade nicht erreichbar');
+      expect(fixture.nativeElement.querySelector('.modul-auswertung mat-spinner')).toBeNull();
+    });
+
     it('bewertet Module für die Hervorhebung', () => {
       expect(wiederholungsquote(modul('X', { repeatCount: 20 }))).toBe(20);
       expect(

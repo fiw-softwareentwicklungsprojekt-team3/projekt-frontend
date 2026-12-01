@@ -39,7 +39,6 @@ export interface ResultDialogData {
 /** Ergebnis beim Schließen. Beim Abbrechen kommt undefined zurück. */
 export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
 
-
 /**
  * Dialog zum Eintragen, Bearbeiten und Löschen einer Leistung (US-57).
  * Er wird von /results und /plan geöffnet und ruft selbst PUT und DELETE auf /api/results auf.
@@ -170,24 +169,34 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
           }
         }
       }
-
-      @if (loeschenFrage()) {
-        <div class="bestaetigung" role="alertdialog" aria-label="Löschen bestätigen">
-          <span>Leistung für {{ moduleCode() }} wirklich löschen?</span>
-          <button mat-flat-button type="button" class="ja" (click)="loeschenBestaetigt()">Ja, löschen</button>
-          <button mat-button type="button" (click)="loeschenFrage.set(false)">Abbrechen</button>
-        </div>
-      }
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
-      @if (daten.bestehend && !loeschenFrage()) {
-        <button mat-button type="button" class="loeschen" [disabled]="laeuft()" (click)="loeschenFrage.set(true)">
-          Löschen
+      @if (loeschenFrage()) {
+        <span class="loeschen-hinweis" role="alert">
+          Leistung für {{ moduleCode() }} wirklich löschen?
+        </span>
+        <button mat-button type="button" [disabled]="laeuft()" (click)="loeschenFrage.set(false)">
+          Zurück
         </button>
+        <button
+          mat-flat-button
+          type="button"
+          class="ja"
+          [disabled]="laeuft()"
+          (click)="loeschenBestaetigt()"
+        >
+          Endgültig löschen
+        </button>
+      } @else {
+        @if (daten.bestehend) {
+          <button mat-button type="button" class="loeschen" [disabled]="laeuft()" (click)="loeschenFrage.set(true)">
+            Löschen
+          </button>
+        }
+        <button mat-button type="button" [disabled]="laeuft()" (click)="abbrechen()">Abbrechen</button>
+        <button mat-flat-button type="button" [disabled]="!kannSpeichern()" (click)="speichern()">Speichern</button>
       }
-      <button mat-button type="button" (click)="abbrechen()">Abbrechen</button>
-      <button mat-flat-button type="button" [disabled]="!kannSpeichern()" (click)="speichern()">Speichern</button>
     </mat-dialog-actions>
   `,
   styles: [
@@ -211,12 +220,13 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
         margin: 0 0 1rem;
       }
 
-      .bestaetigung {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0.5rem;
-        margin-top: 0.5rem;
+      .loeschen-hinweis {
+        margin-right: auto;
+      }
+
+      .ja {
+        background: var(--status-gesperrt);
+        color: white;
       }
 
       .loeschen {
@@ -226,9 +236,9 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
     `,
   ],
 })
-
 export class ResultDialogComponent implements OnInit {
   // --- Abhängigkeiten ---
+
 
   /** Vom Aufrufer übergebene Daten: vorgegebenes Modul und bestehende Leistung. */
   readonly daten = inject<ResultDialogData>(MAT_DIALOG_DATA);
@@ -390,7 +400,7 @@ export class ResultDialogComponent implements OnInit {
   /** Löscht die Leistung nach der Rückfrage und schließt den Dialog mit 'geloescht'. */
   loeschenBestaetigt(): void {
     const code = this.moduleCode();
-    if (!code) {
+    if (!code || this.laeuft()) {
       return;
     }
     this.laeuft.set(true);

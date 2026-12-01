@@ -4,6 +4,7 @@ import {
   noteFuer,
   noteText,
   semesterAuswahl,
+  STATUS_TEXT,
   versuchAuswahl,
   versuchVorgabe,
 } from './result-regeln';
@@ -75,5 +76,13 @@ describe('Regeln des Leistungsformulars', () => {
     expect(noteText(2.3)).toBe('2,3');
     expect(noteText(5)).toBe('5,0');
     expect(noteText(null)).toBe('–');
+  });
+
+  it('sollte für alle Status einen lesbaren Anzeigetext liefern', () => {
+    expect(STATUS_TEXT).toEqual({
+      BELEGT: 'Belegt',
+      BESTANDEN: 'Bestanden',
+      NICHT_BESTANDEN: 'Nicht bestanden',
+    });
   });
 });

@@ -10,7 +10,10 @@ import {
   ResultDialogData,
   ResultDialogErgebnis,
 } from './result-dialog.component';
-import { noteText } from './result-regeln';
+import {
+  noteText,
+  STATUS_TEXT,
+} from './result-regeln';
 
 /**
  * Seite „Meine Leistungen“ für Studierende (US-57): alle Leistungen aus GET /api/results,
@@ -42,7 +45,7 @@ import { noteText } from './result-regeln';
             <li class="karte">
               <div class="kopf">
                 <strong>{{ l.moduleCode }}</strong>
-                <span class="status" [class]="'status--' + l.status">{{ l.status }}</span>
+                <span class="status" [class]="'status--' + l.status">{{ statusText[l.status] }}</span>
               </div>
               <div class="name">{{ namen().get(l.moduleCode) ?? '' }}</div>
               <div class="angaben">
@@ -150,6 +153,9 @@ import { noteText } from './result-regeln';
   ],
 })
 export class ResultsComponent implements OnInit {
+  /** Lesbare Anzeigetexte der Status für die Karten. */
+  readonly statusText = STATUS_TEXT;
+
   private readonly resultService = inject(ResultService);
   private readonly moduleService = inject(ModuleService);
   private readonly dialog = inject(MatDialog);

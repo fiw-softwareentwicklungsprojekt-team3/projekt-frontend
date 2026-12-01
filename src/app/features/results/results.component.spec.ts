@@ -82,7 +82,7 @@ describe('ResultsComponent', () => {
 
     expect(text()).toContain('B11');
     expect(text()).toContain('Programmierung 1');
-    expect(text()).toContain('BESTANDEN');
+    expect(text()).toContain('Bestanden');
     expect(text()).toContain('Note: 2,3');
     expect(text()).toContain('Semester: WS 2026');
     expect(text()).toContain('Versuch: 1');

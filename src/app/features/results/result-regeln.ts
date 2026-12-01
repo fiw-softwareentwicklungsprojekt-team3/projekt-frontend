@@ -87,3 +87,10 @@ export function semesterAuswahl(startSemester: string | null, bestehendes: strin
 export function noteText(note: number | null): string {
   return note === null ? '–' : note.toFixed(1).replace('.', ',');
 }
+
+/** Lesbare Anzeigetexte der Leistungsstatus (die Enum-Werte bleiben für API und CSS unverändert). */
+export const STATUS_TEXT: Record<LeistungsStatus, string> = {
+  BELEGT: 'Belegt',
+  BESTANDEN: 'Bestanden',
+  NICHT_BESTANDEN: 'Nicht bestanden',
+};

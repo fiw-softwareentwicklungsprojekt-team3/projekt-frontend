@@ -24,6 +24,7 @@ import {
   noteFuer,
   noteText,
   semesterAuswahl,
+  STATUS_TEXT,
   versuchAuswahl,
   versuchVorgabe,
 } from './result-regeln';
@@ -78,9 +79,9 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
         <mat-form-field appearance="outline" class="voll">
           <mat-label>Status</mat-label>
           <mat-select [value]="status()" (selectionChange)="statusGeaendert($event.value)">
-            <mat-option value="BELEGT">BELEGT</mat-option>
-            <mat-option value="BESTANDEN">BESTANDEN</mat-option>
-            <mat-option value="NICHT_BESTANDEN">NICHT_BESTANDEN</mat-option>
+            <mat-option value="BELEGT">{{ statusText.BELEGT }}</mat-option>
+            <mat-option value="BESTANDEN">{{ statusText.BESTANDEN }}</mat-option>
+            <mat-option value="NICHT_BESTANDEN">{{ statusText.NICHT_BESTANDEN }}</mat-option>
           </mat-select>
         </mat-form-field>
         @if (feldFehler()['status']) {
@@ -254,6 +255,7 @@ export class ResultDialogComponent implements OnInit {
   readonly maxKursnummer = MAX_KURSNUMMER;
   readonly maxKurstitel = MAX_KURSTITEL;
   readonly noteText = noteText;
+  readonly statusText = STATUS_TEXT;
 
   // --- Zustand: Modul ---
 

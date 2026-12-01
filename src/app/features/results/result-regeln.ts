@@ -1,8 +1,9 @@
 import {
+  aktuellesSemester,
   formatSemester,
-  naechstesSemester,
   parseSemester,
   semesterBereich,
+  vergleicheSemester,
 } from '../../core/semester/semester';
 import { LeistungsStatus, ResultResponse } from '../../core/services/result.service';
 
@@ -20,6 +21,12 @@ export const VERSUCHE: readonly number[] = [1, 2, 3, 4];
 /** Module mit Wahlangebot (offerCode). */
 export const MODULE_MIT_ANGEBOT: readonly string[] = ['B16', 'B26', 'B41', 'B54'];
 
+/**
+ * Unbenotete Module (benotet = false im Modulkatalog, z. B. das Fachpraktikum B43).
+ * Sie bekommen in der Fortschritts-Übersicht keinen Knopf zum Eintragen.
+ */
+export const MODULE_OHNE_NOTE: readonly string[] = ['B43'];
+
 /** Module mit AWE-Kurs (courseCode, courseTitle). */
 export const MODULE_MIT_KURS: readonly string[] = ['B63', 'B64'];
 
@@ -28,9 +35,6 @@ export const MAX_KURSNUMMER = 30;
 
 /** Höchstlänge des Veranstaltungstitels. */
 export const MAX_KURSTITEL = 150;
-
-/** Anzahl der Kalendersemester ab dem Startsemester in der Auswahl (deckt auch Teilzeitstudium ab). */
-export const ANZAHL_SEMESTER_AUSWAHL = 30;
 
 /**
  * Note, die an das Backend geht: null bei BELEGT und unbenoteten Modulen (z. B. B43),
@@ -67,20 +71,27 @@ export function versuchAuswahl(bestehend: ResultResponse | null): number[] {
 
 /**
  * Kalendersemester für die Auswahl, z. B. "WS 2026" (nicht das empfohlene Fachsemester des Moduls).
- * Die Auswahl beginnt beim Startsemester und umfasst ANZAHL_SEMESTER_AUSWAHL Semester.
- * Liegt das Semester einer bestehenden Leistung außerhalb, wird es angehängt, damit es angezeigt wird.
+ * Leistungen liegen nie in der Zukunft: Die Auswahl beginnt beim aktuellen Semester und geht
+ * rückwärts bis zum Startsemester (neuestes zuerst). Früher geht nicht, das lehnt das Backend
+ * ab (E31). Liegt das Startsemester in der Zukunft, wird nur das Startsemester angeboten.
+ * Liegt das Semester einer bestehenden Leistung außerhalb, wird es einsortiert, damit es angezeigt wird.
  */
-export function semesterAuswahl(startSemester: string | null, bestehendes: string | null): string[] {
+export function semesterAuswahl(
+  startSemester: string | null,
+  bestehendes: string | null,
+  heute = new Date(),
+): string[] {
   if (!startSemester) {
     return bestehendes ? [bestehendes] : [];
   }
   const start = parseSemester(startSemester);
-  let ende = start;
-  for (let i = 1; i < ANZAHL_SEMESTER_AUSWAHL; i++) {
-    ende = naechstesSemester(ende);
+  const aktuell = aktuellesSemester(heute);
+  const bis = vergleicheSemester(start, aktuell) > 0 ? start : aktuell;
+  const liste = semesterBereich(start, bis);
+  if (bestehendes && !liste.some((s) => formatSemester(s) === bestehendes)) {
+    liste.push(parseSemester(bestehendes));
   }
-  const liste = semesterBereich(start, ende).map(formatSemester);
-  return bestehendes && !liste.includes(bestehendes) ? [...liste, bestehendes] : liste;
+  return liste.sort((a, b) => vergleicheSemester(b, a)).map(formatSemester);
 }
 
 /** Note als Text mit Komma, z. B. 2,3; ohne Note ein Gedankenstrich. */

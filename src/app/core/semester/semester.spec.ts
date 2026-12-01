@@ -1,4 +1,5 @@
 import {
+  aktuellesSemester,
   naechstesSemester,
   parseSemester,
   passtZumTurnus,
@@ -9,6 +10,14 @@ import {
 describe('Semester-Logik', () => {
   it('sortiert wie das Backend: SS kommt im selben Jahr vor WS', () => {
     expect(vergleicheSemester(parseSemester('SS 2027'), parseSemester('WS 2027'))).toBeLessThan(0);
+  });
+
+  it('aktuellesSemester: WS ab Oktober, SS ab April, Januar–März noch WS des Vorjahres', () => {
+    expect(aktuellesSemester(new Date(2026, 11, 2))).toEqual({ jahr: 2026, art: 'WS' });
+    expect(aktuellesSemester(new Date(2026, 9, 1))).toEqual({ jahr: 2026, art: 'WS' });
+    expect(aktuellesSemester(new Date(2027, 1, 15))).toEqual({ jahr: 2026, art: 'WS' });
+    expect(aktuellesSemester(new Date(2027, 3, 1))).toEqual({ jahr: 2027, art: 'SS' });
+    expect(aktuellesSemester(new Date(2027, 8, 30))).toEqual({ jahr: 2027, art: 'SS' });
   });
 
   it('naechstesSemester wechselt richtig', () => {

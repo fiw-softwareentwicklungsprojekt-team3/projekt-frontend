@@ -3,13 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
+import { OpenModuleDto, ProgressResponse } from '../../core/services/progress.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent } from './result-dialog.component';
-import { ResultsComponent } from './results.component';
+import { leistungenSortieren, ResultsComponent } from './results.component';
 
 /**
  * Tests für die Seite „Meine Leistungen“ (US-57): Anzeige, Zustände und das Öffnen des Dialogs
- * mit anschließendem Neuladen. Die Formularlogik selbst ist im Dialog-Test abgedeckt.
+ * mit anschließendem Neuladen von Liste und Fortschritt (US-59). Die Formularlogik ist im
+ * Dialog-Test abgedeckt, die Fortschrittsanzeige im Test der ProgressSummaryComponent.
  */
 describe('ResultsComponent', () => {
   let fixture: ComponentFixture<ResultsComponent>;
@@ -39,8 +41,29 @@ describe('ResultsComponent', () => {
     courseTitle: 'Rhetorik',
   };
 
-  /** Beantwortet die zwei Anfragen beim Laden der Seite. */
-  function ladenBeantworten(results: ResultResponse[]): void {
+  const offenesModul: OpenModuleDto = {
+    moduleCode: 'B34',
+    moduleName: 'Softwareentwicklungsprojekt',
+    recommendedSemester: 3,
+    lp: 10,
+    resultStatus: null,
+    locked: false,
+    lockReasons: [],
+  };
+
+  const fortschritt = (earnedLp: number): ProgressResponse => ({
+    earnedLp,
+    totalLp: 180,
+    progressPercent: Math.round((earnedLp / 180) * 1000) / 10,
+    averageGrade: null,
+    bachelorThesisEligible: false,
+    bachelorThesisNeedsApproval: false,
+    openModules: [],
+  });
+
+  /** Beantwortet die drei Anfragen beim Laden der Seite (Leistungen, Module, Fortschritt). */
+  function ladenBeantworten(results: ResultResponse[], earnedLp = 0): void {
+    httpMock.expectOne('/api/progress').flush(fortschritt(earnedLp));
     httpMock.expectOne('/api/results').flush(results);
     httpMock.expectOne('/api/modules').flush([{ code: 'B11', name: 'Programmierung 1' }]);
     fixture.detectChanges();
@@ -83,9 +106,7 @@ describe('ResultsComponent', () => {
     expect(text()).toContain('B11');
     expect(text()).toContain('Programmierung 1');
     expect(text()).toContain('Bestanden');
-    expect(text()).toContain('Note: 2,3');
-    expect(text()).toContain('Semester: WS 2026');
-    expect(text()).toContain('Versuch: 1');
+    expect(text()).toContain('WS 2026 · Note 2,3 · 1. Versuch');
   });
 
   it('sollte den Status in den Statusfarben der Design-Regeln kennzeichnen', () => {
@@ -103,14 +124,14 @@ describe('ResultsComponent', () => {
     ladenBeantworten([awe]);
 
     expect(text()).toContain('AWE-Kurs: AWE-123 – Rhetorik');
-    expect(text()).toContain('Semester: –');
+    expect(text()).toContain('ohne Semester · 1. Versuch');
   });
 
   it('sollte bei leerem Leistungsstand einen Hinweis anzeigen', () => {
     mitDialogErgebnis(undefined);
     ladenBeantworten([]);
 
-    expect(text()).toContain('Noch keine Leistungen eingetragen');
+    expect(text()).toContain('Du hast noch keine Leistungen eingetragen');
   });
 
   it('sollte bei einem Fehler die Meldung des Backends anzeigen', () => {
@@ -118,6 +139,7 @@ describe('ResultsComponent', () => {
     // Erst die Modulliste beantworten: Ein Fehler bei den Leistungen bricht die zweite Anfrage ab.
     httpMock.expectOne('/api/modules').flush([]);
     httpMock.expectOne('/api/results').flush({ message: 'Nicht erlaubt.' }, { status: 403, statusText: 'Forbidden' });
+    httpMock.expectOne('/api/progress').flush(fortschritt(0));
     fixture.detectChanges();
 
     expect(text()).toContain('Nicht erlaubt.');
@@ -134,14 +156,16 @@ describe('ResultsComponent', () => {
       ResultDialogComponent,
       expect.objectContaining({ data: { moduleCode: null, bestehend: null } }),
     );
-    // Nach dem Ergebnis „gespeichert“ folgt ein neuer Ladevorgang.
-    ladenBeantworten([bestanden]);
+    // Nach dem Ergebnis „gespeichert“ werden Liste und Fortschritt neu geladen.
+    ladenBeantworten([bestanden], 6);
     expect(text()).toContain('B11');
+    expect(text()).toContain('6 von 180 LP');
   });
 
   it('sollte „Bearbeiten“ mit der bestehenden Leistung öffnen und nach dem Löschen neu laden', () => {
     mitDialogErgebnis('geloescht');
-    ladenBeantworten([bestanden]);
+    ladenBeantworten([bestanden], 6);
+    expect(text()).toContain('6 von 180 LP');
 
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.bearbeiten')?.click();
 
@@ -150,7 +174,55 @@ describe('ResultsComponent', () => {
       expect.objectContaining({ data: { moduleCode: 'B11', bestehend: bestanden } }),
     );
     ladenBeantworten([]);
-    expect(text()).toContain('Noch keine Leistungen eingetragen');
+    expect(text()).toContain('Du hast noch keine Leistungen eingetragen');
+    expect(text()).toContain('0 von 180 LP');
+  });
+
+  it('sollte die Fortschritts-Übersicht oben anzeigen und ohne Leistungen nur einen Hinweis geben', () => {
+    mitDialogErgebnis(undefined);
+    ladenBeantworten([]);
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-progress-summary')).toBeTruthy();
+    expect(text().match(/noch keine Leistungen eingetragen/g)?.length).toBe(1);
+
+    element.querySelector<HTMLButtonElement>('.erste-eintragen')?.click();
+    expect(dialogOeffnen).toHaveBeenCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: null, bestehend: null } }),
+    );
+  });
+
+  it('sollte Leistungen nach Semester sortieren, neuestes zuerst, ohne Semester am Ende', () => {
+    expect(
+      leistungenSortieren([
+        awe,
+        { ...bestanden, moduleCode: 'B13', semester: 'WS 2026' },
+        { ...bestanden, moduleCode: 'B21', semester: 'SS 2027' },
+        bestanden,
+      ]).map((l) => l.moduleCode),
+    ).toEqual(['B21', 'B11', 'B13', 'B63']);
+  });
+
+  it('sollte aus der Übersicht ein offenes Modul mit vorausgewähltem Modul eintragen', () => {
+    mitDialogErgebnis(undefined);
+    ladenBeantworten([bestanden]);
+
+    // Noch keine Leistung: Dialog mit vorgegebenem Modul.
+    component.modulEintragen({ ...offenesModul, moduleCode: 'B34' });
+    expect(dialogOeffnen).toHaveBeenLastCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: 'B34', bestehend: null } }),
+    );
+
+    // Leistung vorhanden (z. B. nicht bestanden): Dialog zum Bearbeiten.
+    const nichtBestanden: ResultResponse = { ...bestanden, status: 'NICHT_BESTANDEN', grade: 5.0 };
+    component.leistungen.set([nichtBestanden]);
+    component.modulEintragen({ ...offenesModul, moduleCode: 'B11', resultStatus: 'NICHT_BESTANDEN' });
+    expect(dialogOeffnen).toHaveBeenLastCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: 'B11', bestehend: nichtBestanden } }),
+    );
   });
 
   it('sollte nach Abbrechen im Dialog nicht neu laden', () => {
@@ -161,5 +233,6 @@ describe('ResultsComponent', () => {
 
     // Ohne Ergebnis aus dem Dialog darf keine neue Anfrage folgen.
     httpMock.expectNone('/api/results');
+    httpMock.expectNone('/api/progress');
   });
 });

@@ -6,6 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ModuleDetailDto } from '../../core/services/module.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent, ResultDialogData } from './result-dialog.component';
+import { aktuellesSemester, formatSemester } from '../../core/semester/semester';
 
 /**
  * Tests für den Leistungsdialog (US-57): Formularlogik je Status und Modul,
@@ -108,10 +109,13 @@ describe('ResultDialogComponent', () => {
     expect(component.semester()).toBe('WS 2026');
   });
 
-  it('sollte Semester ab dem Startsemester anbieten', () => {
+  it('sollte Semester vom aktuellen bis zum Startsemester anbieten, keine in der Zukunft', () => {
     erzeugen({ moduleCode: 'B11', bestehend: null }, detailFuer('B11'));
 
-    expect(component.semesterListe()[0]).toBe('WS 2026');
+    const liste = component.semesterListe();
+    // Neuestes zuerst, das Startsemester steht am Ende (die Regel selbst testet result-regeln.spec).
+    expect(liste[0]).toBe(formatSemester(aktuellesSemester()));
+    expect(liste.at(-1)).toBe('WS 2026');
   });
 
   it('sollte die Note nur bei BESTANDEN wählbar machen, bei NICHT_BESTANDEN fest 5,0 und sonst keine', () => {

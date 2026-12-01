@@ -1,10 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { catchError, forkJoin, of } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
+import { parseSemester, vergleicheSemester } from '../../core/semester/semester';
+import { OpenModuleDto } from '../../core/services/progress.service';
 import { ModuleDto, ModuleService } from '../../core/services/module.service';
 import { ResultResponse, ResultService } from '../../core/services/result.service';
+import { ProgressSummaryComponent } from './progress-summary.component';
 import {
   ResultDialogComponent,
   ResultDialogData,
@@ -16,14 +22,44 @@ import {
 } from './result-regeln';
 
 /**
+ * Sortiert Leistungen: neuestes Semester zuerst, im Semester nach Modulcode.
+ * Leistungen ohne Semester (z. B. anerkannte) stehen am Ende.
+ */
+export function leistungenSortieren(leistungen: ResultResponse[]): ResultResponse[] {
+  return [...leistungen].sort((a, b) => {
+    if (a.semester !== b.semester) {
+      if (a.semester === null) {
+        return 1;
+      }
+      if (b.semester === null) {
+        return -1;
+      }
+      const vergleich = vergleicheSemester(parseSemester(b.semester), parseSemester(a.semester));
+      if (vergleich !== 0) {
+        return vergleich;
+      }
+    }
+    return a.moduleCode.localeCompare(b.moduleCode);
+  });
+}
+
+/**
  * Seite „Meine Leistungen“ für Studierende (US-57): alle Leistungen aus GET /api/results,
  * auch ohne Planeintrag (z. B. anerkannte Leistungen). Eintragen und Bearbeiten laufen über
- * ResultDialogComponent; nach Speichern oder Löschen lädt die Seite die Liste neu.
+ * ResultDialogComponent; nach Speichern oder Löschen lädt die Seite die Liste und die
+ * Fortschritts-Übersicht oben (US-59) neu. Aus der Übersicht kann man ein offenes Modul
+ * direkt eintragen; der Dialog öffnet sich dann mit diesem Modul.
  */
 @Component({
   selector: 'app-results',
   standalone: true,
-  imports: [MatButtonModule],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MatProgressSpinnerModule,
+    MatTooltipModule,
+    ProgressSummaryComponent,
+  ],
   template: `
     <section class="page-container">
       <header class="page-header">
@@ -33,37 +69,54 @@ import {
         </button>
       </header>
 
+      <app-progress-summary (modulEintragen)="modulEintragen($event)" />
+
+      <h2>Eingetragene Leistungen</h2>
       @if (laedt()) {
-        <p class="ladezustand">Leistungen werden geladen …</p>
+        <div class="ladezustand" role="status">
+          <mat-spinner diameter="36" />
+          <span>Leistungen werden geladen</span>
+        </div>
       } @else if (fehler()) {
-        <div class="fehlerkasten" role="alert">{{ fehler() }}</div>
+        <div class="fehlerkasten" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ fehler() }}</span>
+        </div>
       } @else if (leistungen().length === 0) {
-        <p class="leer">Noch keine Leistungen eingetragen.</p>
+        <div class="leer">
+          <mat-icon>info_outline</mat-icon>
+          <span>Du hast noch keine Leistungen eingetragen.</span>
+          <button mat-stroked-button type="button" class="erste-eintragen" (click)="eintragen()">
+            Erste Leistung eintragen
+          </button>
+        </div>
       } @else {
         <ul class="liste">
-          @for (l of leistungen(); track l.moduleCode) {
+          @for (l of sortiert(); track l.moduleCode) {
             <li class="karte">
               <div class="kopf">
-                <strong>{{ l.moduleCode }}</strong>
+                <span class="titel">
+                  <strong>{{ l.moduleCode }}</strong> {{ namen().get(l.moduleCode) ?? '' }}
+                </span>
                 <span class="status" [class]="'status--' + l.status">{{ statusText[l.status] }}</span>
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="bearbeiten"
+                  matTooltip="Bearbeiten"
+                  [attr.aria-label]="'Leistung ' + l.moduleCode + ' bearbeiten'"
+                  (click)="bearbeiten(l)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
               </div>
-              <div class="name">{{ namen().get(l.moduleCode) ?? '' }}</div>
-              <div class="angaben">
-                <span>Note: {{ noteText(l.grade) }}</span>
-                <span>Semester: {{ l.semester ?? '–' }}</span>
-                <span>Versuch: {{ l.attempts }}</span>
-              </div>
+              <div class="angaben">{{ angabenText(l) }}</div>
               @if (l.offerCode) {
-                <div class="zusatz">Wahlangebot: {{ l.offerCode }}</div>
+                <div class="angaben">Wahlangebot: {{ l.offerCode }}</div>
               }
               @if (l.courseCode || l.courseTitle) {
-                <div class="zusatz">
-                  AWE-Kurs: {{ kursText(l) }}
-                </div>
+                <div class="angaben">AWE-Kurs: {{ kursText(l) }}</div>
               }
-              <button mat-button type="button" class="bearbeiten" (click)="bearbeiten(l)">
-                Bearbeiten
-              </button>
             </li>
           }
         </ul>
@@ -91,63 +144,82 @@ import {
         margin: 0;
       }
 
-      .liste {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: 0.75rem;
+      h2 {
+        margin: 0 0 0.75rem;
       }
 
-      .karte {
-        border: 1px solid var(--htw-grey, #afafaf);
-        border-radius: 8px;
-        padding: 0.75rem 1rem;
-      }
-
-      .kopf {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.5rem;
-      }
-
-      .name {
-        margin: 0.25rem 0;
-        overflow-wrap: anywhere;
-      }
-
-      .angaben {
+      .ladezustand,
+      .fehlerkasten,
+      .leer {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.25rem 1rem;
-      }
-
-      .zusatz {
-        margin-top: 0.25rem;
-        overflow-wrap: anywhere;
-      }
-
-      .status {
-        font-weight: 500;
-      }
-
-      .status--BESTANDEN {
-        color: var(--status-bestanden);
-      }
-
-      .status--BELEGT {
-        color: var(--status-belegt);
-      }
-
-      .status--NICHT_BESTANDEN {
-        color: var(--status-gesperrt);
+        align-items: center;
+        gap: 0.75rem;
+        padding: 1rem;
+        border-radius: 8px;
       }
 
       .fehlerkasten {
         color: var(--mat-sys-error);
         border: 1px solid var(--mat-sys-error);
+      }
+
+      .leer {
+        border: 1px solid var(--htw-grey, #afafaf);
+      }
+
+      .liste {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.5rem;
+      }
+
+      .karte {
+        border: 1px solid var(--htw-grey, #afafaf);
         border-radius: 8px;
-        padding: 1rem;
+        padding: 0.25rem 0.25rem 0.5rem 1rem;
+      }
+
+      .kopf {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .titel {
+        flex: 1;
+        overflow-wrap: anywhere;
+      }
+
+      .angaben {
+        font-size: 0.875rem;
+        color: var(--status-offen);
+        overflow-wrap: anywhere;
+      }
+
+      .status {
+        font-size: 0.875rem;
+        font-weight: 500;
+        padding: 0.125rem 0.625rem;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+
+      .status--BESTANDEN {
+        color: var(--status-bestanden);
+        background: color-mix(in srgb, var(--status-bestanden) 15%, transparent);
+      }
+
+      .status--BELEGT {
+        color: var(--status-belegt);
+        background: color-mix(in srgb, var(--status-belegt) 15%, transparent);
+      }
+
+      .status--NICHT_BESTANDEN {
+        color: var(--status-gesperrt);
+        background: color-mix(in srgb, var(--status-gesperrt) 15%, transparent);
       }
     `,
   ],
@@ -159,13 +231,16 @@ export class ResultsComponent implements OnInit {
   private readonly resultService = inject(ResultService);
   private readonly moduleService = inject(ModuleService);
   private readonly dialog = inject(MatDialog);
+  /** Fortschritts-Übersicht oben auf der Seite; wird nach jeder Änderung neu geladen. */
+  private readonly fortschritt = viewChild(ProgressSummaryComponent);
 
   readonly leistungen = signal<ResultResponse[]>([]);
+  /** Leistungen in Anzeigereihenfolge (siehe {@link leistungenSortieren}). */
+  readonly sortiert = computed(() => leistungenSortieren(this.leistungen()));
   /** Modulname je Modulcode für die Anzeige. */
   readonly namen = signal<Map<string, string>>(new Map());
   readonly laedt = signal(true);
   readonly fehler = signal('');
-  readonly noteText = noteText;
 
   ngOnInit(): void {
     this.laden();
@@ -190,6 +265,17 @@ export class ResultsComponent implements OnInit {
     });
   }
 
+  /** Semester, Note und Versuch als eine Zeile, z. B. „WS 2027 · Note 1,0 · 1. Versuch“. */
+  angabenText(leistung: ResultResponse): string {
+    return [
+      leistung.semester ?? 'ohne Semester',
+      leistung.grade === null ? null : `Note ${noteText(leistung.grade)}`,
+      `${leistung.attempts}. Versuch`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
   /** Veranstaltungsnummer und Titel eines AWE-Kurses als eine Zeile; beide sind einzeln optional. */
   kursText(leistung: ResultResponse): string {
     return [leistung.courseCode, leistung.courseTitle].filter(Boolean).join(' – ');
@@ -205,7 +291,19 @@ export class ResultsComponent implements OnInit {
     this.dialogOeffnen({ moduleCode: leistung.moduleCode, bestehend: leistung });
   }
 
-  /** Öffnet den Dialog; kommt beim Schließen ein Ergebnis zurück, wird die Liste neu geladen. */
+  /**
+   * Eintragen aus der Fortschritts-Übersicht: Gibt es schon eine Leistung (belegt oder nicht
+   * bestanden), wird sie bearbeitet, sonst öffnet der Dialog mit dem Modul vorausgewählt.
+   */
+  modulEintragen(modul: OpenModuleDto): void {
+    const bestehend = this.leistungen().find((l) => l.moduleCode === modul.moduleCode) ?? null;
+    this.dialogOeffnen({ moduleCode: modul.moduleCode, bestehend });
+  }
+
+  /**
+   * Öffnet den Dialog. Kommt beim Schließen ein Ergebnis zurück (gespeichert oder gelöscht),
+   * werden die Liste und der Fortschritt neu geladen.
+   */
   private dialogOeffnen(daten: ResultDialogData): void {
     this.dialog
       .open<ResultDialogComponent, ResultDialogData, ResultDialogErgebnis>(ResultDialogComponent, {
@@ -217,6 +315,7 @@ export class ResultsComponent implements OnInit {
       .subscribe((ergebnis) => {
         if (ergebnis) {
           this.laden();
+          this.fortschritt()?.laden();
         }
       });
   }

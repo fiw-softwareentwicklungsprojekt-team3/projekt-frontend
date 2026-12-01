@@ -1,6 +1,5 @@
 import { ResultResponse } from '../../core/services/result.service';
 import {
-  ANZAHL_SEMESTER_AUSWAHL,
   noteFuer,
   noteText,
   semesterAuswahl,
@@ -56,15 +55,41 @@ describe('Regeln des Leistungsformulars', () => {
     expect(versuchAuswahl({ ...nichtBestanden, attempts: 3 })).toEqual([3, 4]);
   });
 
-  it('sollte die Semester ab dem Startsemester anbieten', () => {
-    const liste = semesterAuswahl('WS 2026', null);
-    expect(liste).toHaveLength(ANZAHL_SEMESTER_AUSWAHL);
-    expect(liste.slice(0, 3)).toEqual(['WS 2026', 'SS 2027', 'WS 2027']);
+  /** 2. Dezember 2026: aktuelles Semester ist WS 2026. */
+  const heute = new Date(2026, 11, 2);
+
+  it('sollte nur das aktuelle und ältere Semester bis zum Startsemester anbieten, neuestes zuerst', () => {
+    expect(semesterAuswahl('WS 2024', null, heute)).toEqual([
+      'WS 2026',
+      'SS 2026',
+      'WS 2025',
+      'SS 2025',
+      'WS 2024',
+    ]);
   });
 
-  it('sollte das Semester einer bestehenden Leistung außerhalb der Auswahl anhängen', () => {
-    const liste = semesterAuswahl('WS 2026', 'SS 2099');
-    expect(liste.at(-1)).toBe('SS 2099');
+  it('sollte kein Semester in der Zukunft anbieten', () => {
+    const liste = semesterAuswahl('WS 2022', null, heute);
+    expect(liste[0]).toBe('WS 2026');
+    expect(liste).not.toContain('SS 2027');
+    expect(liste.at(-1)).toBe('WS 2022');
+  });
+
+  it('sollte bei Start im aktuellen Semester nur dieses anbieten', () => {
+    expect(semesterAuswahl('WS 2026', null, heute)).toEqual(['WS 2026']);
+  });
+
+  it('sollte bei Startsemester in der Zukunft nur das Startsemester anbieten', () => {
+    expect(semesterAuswahl('WS 2027', null, heute)).toEqual(['WS 2027']);
+  });
+
+  it('sollte das Semester einer bestehenden Leistung außerhalb der Auswahl einsortieren', () => {
+    expect(semesterAuswahl('WS 2025', 'SS 2027', heute)).toEqual([
+      'SS 2027',
+      'WS 2026',
+      'SS 2026',
+      'WS 2025',
+    ]);
   });
 
   it('sollte ohne Startsemester nur das bestehende Semester anbieten', () => {

@@ -50,7 +50,11 @@ describe('ResultDialogComponent', () => {
   };
 
   /** Öffnet den Dialog und beantwortet die Anfrage beim Start (Moduldetail oder Modulliste). */
-  function erzeugen(daten: ResultDialogData, detail?: ModuleDetailDto): void {
+    function erzeugen(
+    daten: ResultDialogData,
+    detail?: ModuleDetailDto,
+    startSemester: string | null = 'WS 2026',
+  ): void {
     TestBed.configureTestingModule({
       imports: [ResultDialogComponent],
       providers: [
@@ -62,7 +66,10 @@ describe('ResultDialogComponent', () => {
       ],
     });
     // Das Startsemester bestimmt, ab wann die Semesterauswahl beginnt.
-    TestBed.inject(AuthService).startSemester.set('WS 2026');
+    const auth = TestBed.inject(AuthService);
+    auth.startSemester.set(startSemester);
+    // Ersatz für GET /api/me, damit der Test keine echte Anfrage braucht.
+    vi.spyOn(auth, 'sitzungPruefen').mockResolvedValue(undefined);
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ResultDialogComponent);
     component = fixture.componentInstance;
@@ -299,5 +306,17 @@ describe('ResultDialogComponent', () => {
 
     component.abbrechen();
     expect(schliessen).toHaveBeenCalledWith();
+  });
+
+  it('sollte das Startsemester nachladen, wenn es nach dem Login noch fehlt', () => {
+    erzeugen({ moduleCode: 'B11', bestehend: null }, detailFuer('B11'), null);
+
+    expect(TestBed.inject(AuthService).sitzungPruefen).toHaveBeenCalledTimes(1);
+  });
+
+  it('sollte das Startsemester nicht erneut laden, wenn es schon bekannt ist', () => {
+    erzeugen({ moduleCode: 'B11', bestehend: null }, detailFuer('B11'));
+
+    expect(TestBed.inject(AuthService).sitzungPruefen).not.toHaveBeenCalled();
   });
 });

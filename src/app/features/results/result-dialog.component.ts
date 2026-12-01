@@ -320,6 +320,11 @@ export class ResultDialogComponent implements OnInit {
 
   /** Lädt die Moduldetails, wenn das Modul vorgegeben ist, sonst die Modulliste für die Auswahl. */
   ngOnInit(): void {
+    // Direkt nach dem Login ist das Startsemester noch nicht geladen. Ohne Startsemester
+    // bleibt die Semesterauswahl leer, deshalb wird es hier über GET /api/me nachgeladen.
+    if (this.authService.startSemester() === null) {
+      void this.authService.sitzungPruefen();
+    }
     const code = this.moduleCode();
     if (code) {
       this.detailLaden(code);

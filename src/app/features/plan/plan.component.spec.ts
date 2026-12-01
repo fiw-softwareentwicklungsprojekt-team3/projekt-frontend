@@ -1,12 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';                        
-import { of } from 'rxjs';  
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { ModuleDto } from '../../core/services/module.service';
 import { PlanResponse } from '../../core/services/plan.service';
-import { ResultResponse } from '../../core/services/result.service';         
-import { ResultDialogComponent } from '../results/result-dialog.component';  
+import { ResultResponse } from '../../core/services/result.service';
+import { ResultDialogComponent } from '../results/result-dialog.component';
 import { PlanComponent } from './plan.component';
 
 describe('PlanComponent', () => {

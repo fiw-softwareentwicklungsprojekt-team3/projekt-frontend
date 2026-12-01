@@ -4,6 +4,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { PlanEntryDto } from '../../core/services/plan.service';
+import { ResultResponse } from '../../core/services/result.service';
 import {
   Turnus,
   formatSemester,
@@ -67,6 +68,27 @@ import {
         </div>
       } @else {
         <div class="aktionen">
+          <div class="aktionen-zeile">
+            <button
+              mat-button
+              type="button"
+              class="leistung"
+              [disabled]="gesperrt()"
+              (click)="leistungOeffnen.emit()"
+            >
+              {{ leistung() ? 'Leistung bearbeiten' : 'Leistung eintragen' }}
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              [disabled]="gesperrt()"
+              (click)="bestaetigen.set(true)"
+              [attr.aria-label]="eintrag().moduleCode + ' entfernen'"
+              title="Aus dem Plan entfernen"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
           <mat-form-field appearance="outline" subscriptSizing="dynamic" class="verschieben">
             <mat-label>Verschieben nach</mat-label>
             <mat-select
@@ -80,16 +102,6 @@ import {
               }
             </mat-select>
           </mat-form-field>
-          <button
-            mat-icon-button
-            type="button"
-            [disabled]="gesperrt()"
-            (click)="bestaetigen.set(true)"
-            [attr.aria-label]="eintrag().moduleCode + ' entfernen'"
-            title="Aus dem Plan entfernen"
-          >
-            <mat-icon>delete</mat-icon>
-          </button>
         </div>
       }
     </article>
@@ -199,19 +211,27 @@ import {
       .verstoss--HINWEIS .schwere {
         color: #005c94;
       }
-      .aktionen,
+      .aktionen {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        margin-top: 0.25rem;
+      }
+      .aktionen-zeile {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem;
+      }
+      .verschieben {
+        width: 100%;
+      }
       .bestaetigung {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 0.25rem;
         margin-top: 0.25rem;
-      }
-      .verschieben {
-        flex: 1;
-        min-width: 0;
-      }
-      .bestaetigung {
-        flex-wrap: wrap;
         font-size: 0.85rem;
       }
       .bestaetigung .ja {
@@ -230,6 +250,8 @@ export class PlanEntryComponent {
   /** Turnus aus dem Katalog; null, wenn unbekannt (dann sind alle Semester erlaubt). */
   readonly turnus = input<Turnus | null>(null);
   readonly bestanden = input(false);
+  /** Bestehende Leistung zum Modul; null, wenn noch keine eingetragen ist. */
+  readonly leistung = input<ResultResponse | null>(null);
   /** true, solange eine Aktion läuft; sperrt die Bedienelemente. */
   readonly gesperrt = input(false);
   /** true ab 600 px: zeigt das Grip-Symbol als Hinweis auf Drag-and-drop. */
@@ -237,11 +259,13 @@ export class PlanEntryComponent {
 
   readonly verschieben = output<string>();
   readonly entfernen = output<void>();
+  /** Wunsch, die Leistung einzutragen oder zu bearbeiten (öffnet den Dialog in der Seite). */
+  readonly leistungOeffnen = output<void>();
 
   /** true, solange die Rückfrage „Wirklich entfernen?“ sichtbar ist. */
   readonly bestaetigen = signal(false);
 
-    /**
+  /**
    * Nur Semester mit passendem Turnus, ohne das aktuelle.
    * Passt die letzte Spalte nicht zum Turnus (z. B. WS-Modul, letzte Spalte SS 2027),
    * kommt das Semester danach dazu, damit man auch über die angezeigten Spalten
@@ -264,7 +288,7 @@ export class PlanEntryComponent {
     if (e.offerCode) {
       return e.offerName ? `${e.offerCode} – ${e.offerName}` : e.offerCode;
     }
-        // Bei B63/B64 sind Kursnummer und Titel einzeln optional, also beide prüfen.
+    // Bei B63/B64 sind Kursnummer und Titel einzeln optional, also beide prüfen.
     if (e.courseCode || e.courseTitle) {
       return [e.courseCode, e.courseTitle].filter(Boolean).join(' – ');
     }

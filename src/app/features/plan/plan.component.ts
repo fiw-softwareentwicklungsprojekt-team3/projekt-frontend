@@ -11,6 +11,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -26,7 +27,7 @@ import {
   PlanResponse,
   PlanService,
 } from '../../core/services/plan.service';
-import { ResultService } from '../../core/services/result.service';
+import { ResultResponse, ResultService } from '../../core/services/result.service';
 import {
   SemesterArt,
   Turnus,
@@ -34,6 +35,11 @@ import {
   passtZumTurnus,
   semesterSpalten,
 } from '../../core/semester/semester';
+import {
+  ResultDialogComponent,
+  ResultDialogData,
+  ResultDialogErgebnis,
+} from '../results/result-dialog.component';
 import { PlanEntryComponent } from './plan-entry.component';
 
 /** Eine angezeigte Semesterspalte, auch für Semester ohne Einträge. */
@@ -176,10 +182,12 @@ export interface SemesterSpalte {
                     [spalten]="spaltenNamen()"
                     [turnus]="turnusVon().get(eintrag.moduleCode) ?? null"
                     [bestanden]="bestanden().has(eintrag.moduleCode)"
+                    [leistung]="leistungen().get(eintrag.moduleCode) ?? null"
                     [gesperrt]="beschaeftigt()"
                     [ziehbar]="!istMobil()"
                     (verschieben)="verschieben(eintrag, $event)"
                     (entfernen)="entfernen(eintrag)"
+                    (leistungOeffnen)="leistungDialogOeffnen(eintrag)"
                   />
                 }
               </div>
@@ -484,6 +492,7 @@ export class PlanComponent implements OnInit {
   private readonly planService = inject(PlanService);
   private readonly moduleService = inject(ModuleService);
   private readonly resultService = inject(ResultService);
+  private readonly dialog = inject(MatDialog);
   private readonly breakpointObserver = inject(BreakpointObserver);
 
   // --- Zustand der Seite (Grundgerüst aus #42) ---
@@ -506,6 +515,8 @@ export class PlanComponent implements OnInit {
   protected readonly gezogen = signal<{ eintrag: PlanEntryDto; quellSemester: string } | null>(null);
   /** Codes aller Module mit Status BESTANDEN. */
   protected readonly bestanden = signal<ReadonlySet<string>>(new Set());
+  /** Alle Leistungen nach Modulcode; Grundlage für „Leistung eintragen“ bzw. „bearbeiten“. */
+  protected readonly leistungen = signal<ReadonlyMap<string, ResultResponse>>(new Map());
   /** Turnus pro Modulcode aus dem ganzen Katalog. */
   protected readonly turnusVon = signal<ReadonlyMap<string, Turnus>>(new Map());
 
@@ -577,6 +588,7 @@ export class PlanComponent implements OnInit {
         this.bestanden.set(
           new Set(results.filter((r) => r.status === 'BESTANDEN').map((r) => r.moduleCode)),
         );
+        this.leistungen.set(new Map(results.map((r) => [r.moduleCode, r])));
         this.turnusVon.set(new Map(katalog.map((m) => [m.code, m.term])));
         this.laedt.set(false);
       },
@@ -666,7 +678,31 @@ export class PlanComponent implements OnInit {
     };
     this.aktionAusfuehren(this.planService.addEntry(request), () => this.formularZuruecksetzen());
   }
+  // --- Leistung eintragen und bearbeiten (US-57) ---
 
+  /**
+   * Öffnet den Leistungsdialog für das Modul, mit der bestehenden Leistung, falls vorhanden.
+   * Nach Speichern oder Löschen lädt die Seite Plan und Leistungen neu, damit Verstöße
+   * und die bestanden-Markierung sofort stimmen.
+   */
+  leistungDialogOeffnen(eintrag: PlanEntryDto): void {
+    const daten: ResultDialogData = {
+      moduleCode: eintrag.moduleCode,
+      bestehend: this.leistungen().get(eintrag.moduleCode) ?? null,
+    };
+    this.dialog
+      .open<ResultDialogComponent, ResultDialogData, ResultDialogErgebnis>(ResultDialogComponent, {
+        data: daten,
+        width: '480px',
+        maxWidth: '95vw',
+      })
+      .afterClosed()
+      .subscribe((ergebnis) => {
+        if (ergebnis) {
+          this.laden();
+        }
+      });
+  }
   // --- Verschieben und Entfernen ---
 
   /** Lässt beim Drag-and-drop nur Spalten mit passendem Turnus zu (unbekannter Turnus = überall erlaubt). */

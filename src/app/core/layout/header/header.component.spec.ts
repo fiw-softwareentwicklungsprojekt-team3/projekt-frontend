@@ -239,6 +239,7 @@ describe('HeaderComponent – Responsive Navigation (< 960 px)', () => {
     expect(nav).toBeTruthy();
     expect(nav?.textContent).toContain('Module');
     expect(nav?.textContent).toContain('Mein Studienplan');
+    expect(nav?.textContent).toContain('Meine Leistungen');
     expect(element.querySelector('.profile-btn')).toBeTruthy();
     expect(element.querySelector('.logout-btn')).toBeTruthy();
     expect(element.querySelector('.mobile-menu-btn')).toBeNull();
@@ -259,6 +260,7 @@ describe('HeaderComponent – Responsive Navigation (< 960 px)', () => {
     expect(panel.textContent).toContain('stud@student.htw-berlin.de');
     expect(panel.textContent).toContain('Module');
     expect(panel.textContent).toContain('Mein Studienplan');
+    expect(panel.textContent).toContain('Meine Leistungen');
     expect(panel.textContent).toContain('Profil');
     expect(panel.textContent).toContain('Logout');
 

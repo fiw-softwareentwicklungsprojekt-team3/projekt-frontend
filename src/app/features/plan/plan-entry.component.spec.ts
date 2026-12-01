@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSelectChange } from '@angular/material/select';
 import { PlanEntryDto } from '../../core/services/plan.service';
+import { ResultResponse } from '../../core/services/result.service';
 import { PlanEntryComponent } from './plan-entry.component';
 
 describe('PlanEntryComponent', () => {
@@ -96,5 +97,37 @@ describe('PlanEntryComponent', () => {
     fixture.componentRef.setInput('turnus', 'BEIDE');
 
     expect(component.zielSemester()).toEqual(['SS 2027']);
+  });
+
+
+  it('sollte ohne Leistung „Leistung eintragen“ anbieten und den Wunsch melden', () => {
+    let gemeldet = 0;
+    component.leistungOeffnen.subscribe(() => gemeldet++);
+    fixture.detectChanges();
+
+    const knopf = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.leistung');
+    expect(knopf?.textContent).toContain('Leistung eintragen');
+
+    // Ein Klick meldet den Wunsch genau einmal an die Seite.
+    knopf?.click();
+    expect(gemeldet).toBe(1);
+  });
+
+  it('sollte mit bestehender Leistung „Leistung bearbeiten“ anbieten', () => {
+    const leistung: ResultResponse = {
+      moduleCode: 'B11',
+      status: 'BESTANDEN',
+      semester: 'WS 2026',
+      grade: 2.0,
+      attempts: 1,
+      offerCode: null,
+      courseCode: null,
+      courseTitle: null,
+    };
+    fixture.componentRef.setInput('leistung', leistung);
+    fixture.detectChanges();
+
+    const knopf = (fixture.nativeElement as HTMLElement).querySelector('.leistung');
+    expect(knopf?.textContent).toContain('Leistung bearbeiten');
   });
 });

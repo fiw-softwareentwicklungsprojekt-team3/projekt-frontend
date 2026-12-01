@@ -1,8 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { ModuleDto } from '../../core/services/module.service';
 import { PlanResponse } from '../../core/services/plan.service';
+import { ResultResponse } from '../../core/services/result.service';
+import { ResultDialogComponent } from '../results/result-dialog.component';
 import { PlanComponent } from './plan.component';
 
 describe('PlanComponent', () => {
@@ -247,5 +251,91 @@ describe('PlanComponent', () => {
     ssAnfrage.flush([modul('B21', 'SS')]);
     fixture.detectChanges();
     expect(text()).not.toContain('Module werden geladen');
+  });
+
+  // --- Leistung eintragen und bearbeiten (US-57) ---
+
+  /** Plan mit einem Modul, damit eine Modulkarte mit dem Button sichtbar ist. */
+  const planMitModul: PlanResponse = {
+    ...leererPlan,
+    totalLp: 6,
+    semesters: [
+      {
+        semester: 'WS 2026',
+        lp: 6,
+        sws: 4,
+        lpLimitExceeded: false,
+        entries: [
+          {
+            id: 1,
+            moduleCode: 'B11',
+            moduleName: 'Programmierung 1',
+            lp: 6,
+            recommendedSemester: 1,
+            offerCode: null,
+            offerName: null,
+            courseCode: null,
+            courseTitle: null,
+            prerequisitesMet: true,
+            violations: [],
+          },
+        ],
+      },
+    ],
+  };
+
+  /** Bestehende Leistung zum Modul B11 für den Fall „bearbeiten“. */
+  const bestehendeLeistung: ResultResponse = {
+    moduleCode: 'B11',
+    status: 'NICHT_BESTANDEN',
+    semester: 'WS 2026',
+    grade: 5.0,
+    attempts: 1,
+    offerCode: null,
+    courseCode: null,
+    courseTitle: null,
+  };
+
+  const leistungKnopf = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.leistung');
+
+  it('sollte „Leistung eintragen“ mit dem Modul im Dialog öffnen und danach Plan und Leistungen neu laden', () => {
+    // Der Dialog wird durch einen Ersatz ersetzt, der sofort mit „gespeichert“ schließt.
+    const oeffnen = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of('gespeichert') } as never);
+    fixture.detectChanges();
+    startAnfragenBeantworten(planMitModul);
+    expect(leistungKnopf()?.textContent).toContain('Leistung eintragen');
+
+    leistungKnopf()?.click();
+
+    expect(oeffnen).toHaveBeenCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: 'B11', bestehend: null } }),
+    );
+    // Nach dem Speichern lädt die Seite Plan und Leistungen neu.
+    startAnfragenBeantworten(planMitModul);
+  });
+
+  it('sollte „Leistung bearbeiten“ mit der bestehenden Leistung im Dialog öffnen', () => {
+    // Dieser Dialog schließt ohne Ergebnis, die Seite darf danach nicht neu laden.
+    const oeffnen = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/plan').flush(planMitModul);
+    httpMock.expectOne('/api/results').flush([bestehendeLeistung]);
+    httpMock.expectOne((r) => r.url === '/api/modules' && r.params.keys().length === 0).flush([]);
+    fixture.detectChanges();
+    expect(leistungKnopf()?.textContent).toContain('Leistung bearbeiten');
+
+    leistungKnopf()?.click();
+
+    expect(oeffnen).toHaveBeenCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: 'B11', bestehend: bestehendeLeistung } }),
+    );
+    // Abbrechen im Dialog lädt nicht neu (afterEach prüft, dass keine Anfrage offen ist).
   });
 });

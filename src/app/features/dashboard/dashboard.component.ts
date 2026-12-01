@@ -5,8 +5,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTableModule } from '@angular/material/table';
+import { Subscription } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
-import { CohortStatisticsDto, StatisticsService } from '../../core/services/statistics.service';
+import {
+  CohortStatisticsDto,
+  ModuleStatisticsDto,
+  StatisticsService,
+} from '../../core/services/statistics.service';
 
 /** Gesamtzahl LP im Bachelor. */
 const GESAMT_LP = 180;
@@ -19,6 +25,35 @@ export function quote(anzahl: number, gesamt: number): number {
   return gesamt > 0 ? Math.round((anzahl / gesamt) * 100) : 0;
 }
 
+/** Ab diesem Anteil an Wiederholungen (in Prozent) gilt ein Modul als auffällig. */
+export const WIEDERHOLUNGSQUOTE_WARNUNG = 20;
+
+/** Hervorhebung einer Modulzeile: kritische Versuche vor hoher Wiederholungsquote. */
+export type ModulHinweis = 'fehler' | 'warnung' | null;
+
+/**
+ * Bewertet ein Modul für die farbliche Hervorhebung:
+ * „fehler“ bei mindestens einem kritischen Versuch (ab 3. Versuch nicht bestanden),
+ * „warnung“ bei einer Wiederholungsquote ab {@link WIEDERHOLUNGSQUOTE_WARNUNG} %.
+ */
+export function modulHinweis(m: ModuleStatisticsDto): ModulHinweis {
+  if (m.criticalAttemptCount > 0) {
+    return 'fehler';
+  }
+  return wiederholungsquote(m) >= WIEDERHOLUNGSQUOTE_WARNUNG ? 'warnung' : null;
+}
+
+/** Anteil der Leistungen mit Wiederholung an allen Leistungen des Moduls, in ganzen Prozent. */
+export function wiederholungsquote(m: ModuleStatisticsDto): number {
+  return quote(m.repeatCount, m.passedCount + m.enrolledCount + m.failedCount);
+}
+
+/** Ein Modul mit Wiederholungsquote und Hervorhebung für die Tabelle. */
+export interface ModulAnzeige extends ModuleStatisticsDto {
+  wiederholungsquote: number;
+  hinweis: ModulHinweis;
+}
+
 /** Eine Kohorte mit den fertig berechneten Quoten für die Anzeige. */
 export interface KohortenAnzeige extends CohortStatisticsDto {
   semester1To3Quote: number;
@@ -26,8 +61,10 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
 }
 
 /**
- * Dashboard für Lehrende (US-54): anonymisierte Kohorten-Statistiken aus
- * GET /api/statistics/cohorts, filterbar nach einer einzelnen Kohorte.
+ * Dashboard für Lehrende (US-54, US-56): anonymisierte Kohorten-Statistiken aus
+ * GET /api/statistics/cohorts, filterbar nach einer einzelnen Kohorte, und darunter
+ * die Modul-Auswertung aus GET /api/statistics/modules. Der Kohorten-Filter gilt für
+ * beide Bereiche, der Fachsemester-Filter nur für die Modul-Tabelle.
  */
 @Component({
   selector: 'app-dashboard',
@@ -39,6 +76,7 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
     MatProgressBarModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatTableModule,
   ],
   template: `
     <section class="page-container">
@@ -53,7 +91,7 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
             <mat-label>Kohorte</mat-label>
             <mat-select
               [value]="filter()"
-              (selectionChange)="filter.set($event.value)"
+              (selectionChange)="kohorteWaehlen($event.value)"
               aria-label="Kohorte auswählen"
             >
               <mat-option [value]="null">Alle Kohorten</mat-option>
@@ -128,6 +166,122 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
           }
         </div>
       }
+
+      <section class="modul-auswertung" aria-labelledby="modul-auswertung-titel">
+        <header class="bereich-header">
+          <div>
+            <h2 id="modul-auswertung-titel">Modul-Auswertung</h2>
+            <p class="untertitel">
+              {{ filter() ?? 'Alle Kohorten' }} · Wiederholungen und kritische Versuche
+            </p>
+          </div>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="semester-filter">
+            <mat-label>Fachsemester</mat-label>
+            <mat-select
+              [value]="semesterFilter()"
+              (selectionChange)="semesterFilter.set($event.value)"
+              aria-label="Fachsemester auswählen"
+            >
+              <mat-option [value]="null">Alle Fachsemester</mat-option>
+              @for (s of fachsemester; track s) {
+                <mat-option [value]="s">{{ s }}. Fachsemester</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </header>
+
+        @if (moduleLaden()) {
+          <div class="ladezustand" role="status">
+            <mat-spinner diameter="36" />
+            <span>Modul-Statistiken werden geladen</span>
+          </div>
+        } @else if (moduleFehler()) {
+          <div class="fehlerkasten" role="alert">
+            <mat-icon>error_outline</mat-icon>
+            <span>{{ moduleFehler() }}</span>
+          </div>
+        } @else if (moduleAngezeigt().length === 0) {
+          <div class="leer">
+            <mat-icon>table_chart</mat-icon>
+            <p>Keine Modul-Statistiken für diese Auswahl vorhanden.</p>
+          </div>
+        } @else {
+          <p class="legende">
+            <span class="legende-eintrag fehler">
+              <mat-icon>error</mat-icon> kritische Versuche (ab 3. Versuch nicht bestanden)
+            </span>
+            <span class="legende-eintrag warnung">
+              <mat-icon>warning</mat-icon> Wiederholungsquote ab {{ warnSchwelle }} %
+            </span>
+          </p>
+
+          <div class="tabelle-scroll">
+            <table mat-table [dataSource]="moduleAngezeigt()" class="modul-tabelle">
+              <ng-container matColumnDef="code">
+                <th mat-header-cell *matHeaderCellDef>Modul</th>
+                <td mat-cell *matCellDef="let m">
+                  <span class="modul-code">
+                    @if (m.hinweis === 'fehler') {
+                      <mat-icon class="hinweis-icon" aria-label="Kritische Versuche"
+                        >error</mat-icon
+                      >
+                    } @else if (m.hinweis === 'warnung') {
+                      <mat-icon class="hinweis-icon" aria-label="Hohe Wiederholungsquote"
+                        >warning</mat-icon
+                      >
+                    }
+                    {{ m.code }}
+                  </span>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="name">
+                <th mat-header-cell *matHeaderCellDef>Name</th>
+                <td mat-cell *matCellDef="let m">{{ m.name }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="semester">
+                <th mat-header-cell *matHeaderCellDef>Sem.</th>
+                <td mat-cell *matCellDef="let m">{{ m.semester }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="leistungen">
+                <th mat-header-cell *matHeaderCellDef>Bestanden / Belegt / Nicht bestanden</th>
+                <td mat-cell *matCellDef="let m">
+                  {{ m.passedCount }} / {{ m.enrolledCount }} / {{ m.failedCount }}
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="wiederholungen">
+                <th mat-header-cell *matHeaderCellDef>Wiederholungen</th>
+                <td mat-cell *matCellDef="let m">
+                  {{ m.repeatCount }} <span class="quote">({{ m.wiederholungsquote }} %)</span>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="kritisch">
+                <th mat-header-cell *matHeaderCellDef>Kritische Versuche</th>
+                <td mat-cell *matCellDef="let m">{{ m.criticalAttemptCount }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="note">
+                <th mat-header-cell *matHeaderCellDef>Ø Note</th>
+                <td mat-cell *matCellDef="let m">{{ m.averageGrade ?? '–' }}</td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="modulSpalten"></tr>
+              <tr
+                mat-row
+                *matRowDef="let m; columns: modulSpalten"
+                class="modul-zeile"
+                [class.zeile-fehler]="m.hinweis === 'fehler'"
+                [class.zeile-warnung]="m.hinweis === 'warnung'"
+              ></tr>
+            </table>
+          </div>
+        }
+      </section>
     </section>
   `,
   styles: [
@@ -205,6 +359,73 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
         font-size: 0.85rem;
         color: var(--status-warnung);
       }
+      .modul-auswertung {
+        margin-top: 2.5rem;
+      }
+      .bereich-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+      }
+      h2 {
+        margin: 0;
+      }
+      .semester-filter {
+        min-width: 220px;
+      }
+      .legende {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+        margin: 0 0 0.75rem;
+        font-size: 0.85rem;
+      }
+      .legende-eintrag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .legende-eintrag mat-icon,
+      .hinweis-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+      .legende-eintrag.fehler,
+      .zeile-fehler .hinweis-icon {
+        color: var(--status-gesperrt);
+      }
+      .legende-eintrag.warnung,
+      .zeile-warnung .hinweis-icon {
+        color: var(--status-warnung);
+      }
+      .tabelle-scroll {
+        overflow-x: auto;
+      }
+      .modul-tabelle {
+        width: 100%;
+      }
+      .modul-code {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .zeile-fehler {
+        background: color-mix(in srgb, var(--status-gesperrt) 10%, white);
+        box-shadow: inset 4px 0 0 var(--status-gesperrt);
+      }
+      .zeile-warnung {
+        background: color-mix(in srgb, var(--status-warnung) 10%, white);
+        box-shadow: inset 4px 0 0 var(--status-warnung);
+      }
+      .modul-tabelle .quote {
+        color: rgba(0, 0, 0, 0.6);
+      }
       mat-progress-bar {
         --mat-progress-bar-active-indicator-color: var(--status-bestanden);
       }
@@ -213,7 +434,8 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
         .page-container {
           margin-top: 1rem;
         }
-        .kohorten-filter {
+        .kohorten-filter,
+        .semester-filter {
           width: 100%;
         }
         .kohorten-liste {
@@ -225,8 +447,21 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
 })
 export class DashboardComponent implements OnInit {
   private readonly statisticsService = inject(StatisticsService);
+  /** Laufender Request für die Modul-Statistiken; wird bei neuem Filter abgebrochen. */
+  private moduleAbo: Subscription | null = null;
 
   protected readonly gesamtLp = GESAMT_LP;
+  protected readonly warnSchwelle = WIEDERHOLUNGSQUOTE_WARNUNG;
+  protected readonly fachsemester = [1, 2, 3, 4, 5, 6];
+  protected readonly modulSpalten = [
+    'code',
+    'name',
+    'semester',
+    'leistungen',
+    'wiederholungen',
+    'kritisch',
+    'note',
+  ];
 
   /** Alle Kohorten vom Backend. */
   readonly kohorten = signal<CohortStatisticsDto[]>([]);
@@ -234,6 +469,21 @@ export class DashboardComponent implements OnInit {
   readonly filter = signal<string | null>(null);
   readonly laedt = signal(true);
   readonly fehler = signal('');
+
+  /** Modul-Statistiken der gewählten Kohorte (bzw. aller Kohorten). */
+  readonly module = signal<ModuleStatisticsDto[]>([]);
+  /** Gewähltes Fachsemester; null = „Alle Fachsemester“. Filtert nur im Frontend. */
+  readonly semesterFilter = signal<number | null>(null);
+  readonly moduleLaden = signal(true);
+  readonly moduleFehler = signal('');
+
+  /** Module im gewählten Fachsemester mit Wiederholungsquote und Hervorhebung. */
+  readonly moduleAngezeigt = computed<ModulAnzeige[]>(() => {
+    const semester = this.semesterFilter();
+    return this.module()
+      .filter((m) => semester == null || m.semester === semester)
+      .map((m) => ({ ...m, wiederholungsquote: wiederholungsquote(m), hinweis: modulHinweis(m) }));
+  });
 
   /** Kohorten, die gerade angezeigt werden (alle oder nur die gewählte), mit Quoten. */
   readonly angezeigt = computed<KohortenAnzeige[]>(() => {
@@ -256,6 +506,38 @@ export class DashboardComponent implements OnInit {
       error: (fehler) => {
         this.fehler.set(fehlermeldung(fehler, 'Die Statistiken konnten nicht geladen werden.'));
         this.laedt.set(false);
+      },
+    });
+    this.ladeModule();
+  }
+
+  /** Setzt den Kohorten-Filter und lädt die Modul-Statistiken für diese Kohorte neu. */
+  kohorteWaehlen(kohorte: string | null): void {
+    this.filter.set(kohorte);
+    this.ladeModule();
+  }
+
+  /**
+   * Lädt GET /api/statistics/modules für die gewählte Kohorte.
+   * Ein noch laufender Request wird vorher abgebrochen, damit bei schnellen
+   * Wechseln keine veraltete Antwort die aktuelle überschreibt.
+   */
+  private ladeModule(): void {
+    this.moduleAbo?.unsubscribe();
+    this.moduleLaden.set(true);
+    this.moduleFehler.set('');
+
+    this.moduleAbo = this.statisticsService.getModuleStatistics(this.filter()).subscribe({
+      next: (module) => {
+        this.module.set(module);
+        this.moduleLaden.set(false);
+      },
+      error: (fehler) => {
+        this.module.set([]);
+        this.moduleFehler.set(
+          fehlermeldung(fehler, 'Die Modul-Statistiken konnten nicht geladen werden.'),
+        );
+        this.moduleLaden.set(false);
       },
     });
   }

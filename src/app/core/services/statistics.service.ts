@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -24,6 +24,31 @@ export interface CohortStatisticsDto {
 }
 
 /**
+ * Anonymisierte Kennzahlen eines Moduls aus GET /api/statistics/modules.
+ * Entspricht dem Record `ModuleStatisticsDto` im Backend (US-55).
+ */
+export interface ModuleStatisticsDto {
+  /** Modulcode, z. B. "B11". */
+  code: string;
+  /** Modulbezeichnung, z. B. "Programmierung 1". */
+  name: string;
+  /** Fachsemester laut StuPO (1–6). */
+  semester: number;
+  /** Anzahl Leistungen mit Status BESTANDEN. */
+  passedCount: number;
+  /** Anzahl Leistungen mit Status BELEGT. */
+  enrolledCount: number;
+  /** Anzahl Leistungen mit Status NICHT_BESTANDEN. */
+  failedCount: number;
+  /** Anzahl Leistungen mit mehr als einem Versuch. */
+  repeatCount: number;
+  /** Anzahl NICHT_BESTANDEN ab dem 3. Versuch. */
+  criticalAttemptCount: number;
+  /** Durchschnittsnote der bestandenen Leistungen; null bei unbenoteten Modulen oder ohne Noten. */
+  averageGrade: number | null;
+}
+
+/**
  * Lädt die anonymisierten Statistiken für Lehrende (/api/statistics).
  * Das Backend liefert nur Kohorten ab 5 Personen und nur an PROFESSOR_IN.
  */
@@ -34,5 +59,18 @@ export class StatisticsService {
   /** Lädt alle Kohorten, chronologisch sortiert (Sortierung macht das Backend). */
   getCohortStatistics(): Observable<CohortStatisticsDto[]> {
     return this.http.get<CohortStatisticsDto[]>('/api/statistics/cohorts');
+  }
+
+  /**
+   * Lädt die Statistiken aller Module, sortiert nach Fachsemester und Code (macht das Backend).
+   * Mit cohort nur für Studierende dieses Startsemesters, z. B. "WS 2023".
+   * Bei Kohorten unter 5 Personen liefert das Backend eine leere Liste.
+   */
+  getModuleStatistics(cohort?: string | null): Observable<ModuleStatisticsDto[]> {
+    let params = new HttpParams();
+    if (cohort) {
+      params = params.set('cohort', cohort);
+    }
+    return this.http.get<ModuleStatisticsDto[]>('/api/statistics/modules', { params });
   }
 }

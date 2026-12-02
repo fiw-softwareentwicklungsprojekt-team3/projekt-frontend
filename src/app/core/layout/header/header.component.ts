@@ -63,7 +63,8 @@ export class HeaderComponent implements OnInit {
     if (rolle === 'STUDIERENDE') {
       return [
         { label: 'Module', route: '/modules', icon: 'menu_book' },
-        { label: 'Mein Studienplan', route: '/plan', icon: 'calendar_month' }
+        { label: 'Mein Studienplan', route: '/plan', icon: 'calendar_month' },
+        { label: 'Meine Leistungen', route: '/results', icon: 'school' }
       ];
     }
     if (rolle === 'PROFESSOR_IN') {

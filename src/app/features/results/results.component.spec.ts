@@ -3,13 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
+import { ProgressResponse } from '../../core/services/progress.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent } from './result-dialog.component';
 import { ResultsComponent } from './results.component';
 
 /**
  * Tests für die Seite „Meine Leistungen“ (US-57): Anzeige, Zustände und das Öffnen des Dialogs
- * mit anschließendem Neuladen. Die Formularlogik selbst ist im Dialog-Test abgedeckt.
+ * mit anschließendem Neuladen von Liste und Fortschritt (US-59). Die Formularlogik ist im
+ * Dialog-Test abgedeckt, die Fortschrittsanzeige im Test der ProgressSummaryComponent.
  */
 describe('ResultsComponent', () => {
   let fixture: ComponentFixture<ResultsComponent>;
@@ -39,8 +41,19 @@ describe('ResultsComponent', () => {
     courseTitle: 'Rhetorik',
   };
 
-  /** Beantwortet die zwei Anfragen beim Laden der Seite. */
-  function ladenBeantworten(results: ResultResponse[]): void {
+  const fortschritt = (earnedLp: number): ProgressResponse => ({
+    earnedLp,
+    totalLp: 180,
+    progressPercent: Math.round((earnedLp / 180) * 1000) / 10,
+    averageGrade: null,
+    bachelorThesisEligible: false,
+    bachelorThesisNeedsApproval: false,
+    openModules: [],
+  });
+
+  /** Beantwortet die drei Anfragen beim Laden der Seite (Fortschritt, Leistungen, Module). */
+  function ladenBeantworten(results: ResultResponse[], earnedLp = 0): void {
+    httpMock.expectOne('/api/progress').flush(fortschritt(earnedLp));
     httpMock.expectOne('/api/results').flush(results);
     httpMock.expectOne('/api/modules').flush([{ code: 'B11', name: 'Programmierung 1' }]);
     fixture.detectChanges();
@@ -106,11 +119,12 @@ describe('ResultsComponent', () => {
     expect(text()).toContain('Semester: –');
   });
 
-  it('sollte bei leerem Leistungsstand einen Hinweis anzeigen', () => {
+  it('sollte bei leerem Leistungsstand einen Hinweis anzeigen, auch in der Übersicht', () => {
     mitDialogErgebnis(undefined);
     ladenBeantworten([]);
 
     expect(text()).toContain('Noch keine Leistungen eingetragen');
+    expect(text()).toContain('Du hast noch keine Leistungen eingetragen');
   });
 
   it('sollte bei einem Fehler die Meldung des Backends anzeigen', () => {
@@ -118,9 +132,25 @@ describe('ResultsComponent', () => {
     // Erst die Modulliste beantworten: Ein Fehler bei den Leistungen bricht die zweite Anfrage ab.
     httpMock.expectOne('/api/modules').flush([]);
     httpMock.expectOne('/api/results').flush({ message: 'Nicht erlaubt.' }, { status: 403, statusText: 'Forbidden' });
+    httpMock.expectOne('/api/progress').flush(fortschritt(0));
     fixture.detectChanges();
 
     expect(text()).toContain('Nicht erlaubt.');
+    // Ein Fehler bei den Leistungen blockiert die Fortschritts-Übersicht nicht.
+    expect(text()).toContain('0 von 180 LP');
+  });
+
+  it('sollte die Fortschritts-Übersicht oben anzeigen und bei Fehler die Liste weiter zeigen', () => {
+    mitDialogErgebnis(undefined);
+    httpMock.expectOne('/api/progress').error(new ProgressEvent('error'), { status: 0 });
+    httpMock.expectOne('/api/results').flush([bestanden]);
+    httpMock.expectOne('/api/modules').flush([]);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-progress-summary')).toBeTruthy();
+    expect(text()).toContain('Der Server ist gerade nicht erreichbar');
+    expect(text()).toContain('B11');
   });
 
   it('sollte „Leistung eintragen“ mit leerem Dialog und nach dem Speichern neu laden', () => {
@@ -134,14 +164,16 @@ describe('ResultsComponent', () => {
       ResultDialogComponent,
       expect.objectContaining({ data: { moduleCode: null, bestehend: null } }),
     );
-    // Nach dem Ergebnis „gespeichert“ folgt ein neuer Ladevorgang.
-    ladenBeantworten([bestanden]);
+    // Nach dem Ergebnis „gespeichert“ (PUT) werden Liste und Fortschritt neu geladen.
+    ladenBeantworten([bestanden], 6);
     expect(text()).toContain('B11');
+    expect(text()).toContain('6 von 180 LP');
   });
 
   it('sollte „Bearbeiten“ mit der bestehenden Leistung öffnen und nach dem Löschen neu laden', () => {
     mitDialogErgebnis('geloescht');
-    ladenBeantworten([bestanden]);
+    ladenBeantworten([bestanden], 6);
+    expect(text()).toContain('6 von 180 LP');
 
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.bearbeiten')?.click();
 
@@ -149,8 +181,10 @@ describe('ResultsComponent', () => {
       ResultDialogComponent,
       expect.objectContaining({ data: { moduleCode: 'B11', bestehend: bestanden } }),
     );
+    // Nach dem Ergebnis „geloescht“ (DELETE) werden Liste und Fortschritt neu geladen.
     ladenBeantworten([]);
     expect(text()).toContain('Noch keine Leistungen eingetragen');
+    expect(text()).toContain('0 von 180 LP');
   });
 
   it('sollte nach Abbrechen im Dialog nicht neu laden', () => {
@@ -161,5 +195,6 @@ describe('ResultsComponent', () => {
 
     // Ohne Ergebnis aus dem Dialog darf keine neue Anfrage folgen.
     httpMock.expectNone('/api/results');
+    httpMock.expectNone('/api/progress');
   });
 });

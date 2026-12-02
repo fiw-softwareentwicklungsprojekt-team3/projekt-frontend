@@ -3,7 +3,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpRequest } from '@angular/common/http';
 import { CohortStatisticsDto, ModuleStatisticsDto } from '../../core/services/statistics.service';
-import { DashboardComponent, modulHinweis, quote, wiederholungsquote } from './dashboard.component';
+import {
+  DashboardComponent,
+  modulHinweis,
+  noteAnzeige,
+  quote,
+  wiederholungsquote,
+} from './dashboard.component';
 
 describe('DashboardComponent', () => {
   let fixture: ComponentFixture<DashboardComponent>;
@@ -206,7 +212,7 @@ describe('DashboardComponent', () => {
       expect(b11).toContain('140 / 15 / 8');
       expect(b11).toContain('22 (13 %)');
       expect(b11).toContain('3');
-      expect(b11).toContain('2.3');
+      expect(b11).toContain('2,3');
       expect(zeilen()[1].textContent).toContain('Fachpraktikum');
       expect(zeilen()[1].querySelector('td.mat-column-note')?.textContent?.trim()).toBe('–');
     });
@@ -226,6 +232,14 @@ describe('DashboardComponent', () => {
       expect(kritisch.querySelector('mat-icon')?.textContent).toContain('error');
       expect(warnung.classList).toContain('zeile-warnung');
       expect(warnung.querySelector('mat-icon')?.textContent).toContain('warning');
+
+      // Hinweis nicht nur über die Farbe: Screenreader lesen das aria-label vor
+      const fehlerIcon = kritisch.querySelector('mat-icon') as HTMLElement;
+      const warnIcon = warnung.querySelector('mat-icon') as HTMLElement;
+      expect(fehlerIcon.getAttribute('aria-hidden')).toBe('false');
+      expect(fehlerIcon.getAttribute('aria-label')).toBe('Kritische Versuche');
+      expect(warnIcon.getAttribute('aria-hidden')).toBe('false');
+      expect(warnIcon.getAttribute('aria-label')).toBe('Hohe Wiederholungsquote');
       expect(normal.classList).not.toContain('zeile-fehler');
       expect(normal.classList).not.toContain('zeile-warnung');
       expect(normal.querySelector('mat-icon')).toBeNull();
@@ -366,6 +380,13 @@ describe('DashboardComponent', () => {
       ) as HTMLElement;
       expect(alert.textContent).toContain('Der Server ist gerade nicht erreichbar');
       expect(fixture.nativeElement.querySelector('.modul-auswertung mat-spinner')).toBeNull();
+    });
+
+    it('zeigt die Durchschnittsnote mit Komma und einer Nachkommastelle', () => {
+      expect(noteAnzeige(2.3)).toBe('2,3');
+      expect(noteAnzeige(2)).toBe('2,0');
+      expect(noteAnzeige(1.7)).toBe('1,7');
+      expect(noteAnzeige(null)).toBe('–');
     });
 
     it('bewertet Module für die Hervorhebung', () => {

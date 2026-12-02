@@ -43,9 +43,20 @@ export function modulHinweis(m: ModuleStatisticsDto): ModulHinweis {
   return wiederholungsquote(m) >= WIEDERHOLUNGSQUOTE_WARNUNG ? 'warnung' : null;
 }
 
-/** Anteil der Leistungen mit Wiederholung an allen Leistungen des Moduls, in ganzen Prozent. */
+/**
+ * Anteil der Leistungen mit Wiederholung an allen Leistungen des Moduls, in ganzen Prozent.
+ *
+ * Der Nenner enthält bewusst auch BELEGT: Das Backend (US-55) zählt in repeatCount alle
+ * Leistungen mit anzahl_versuche > 1, also auch laufende Wiederholungen mit Status BELEGT.
+ * Ohne BELEGT im Nenner könnte die Quote über 100 % steigen.
+ */
 export function wiederholungsquote(m: ModuleStatisticsDto): number {
   return quote(m.repeatCount, m.passedCount + m.enrolledCount + m.failedCount);
+}
+
+/** Durchschnittsnote mit Komma und einer Nachkommastelle, z. B. "2,3"; "–" ohne Note. */
+export function noteAnzeige(note: number | null): string {
+  return note === null ? '–' : note.toFixed(1).replace('.', ',');
 }
 
 /** Ein Modul mit Wiederholungsquote und Hervorhebung für die Tabelle. */
@@ -223,11 +234,17 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
                 <td mat-cell *matCellDef="let m">
                   <span class="modul-code">
                     @if (m.hinweis === 'fehler') {
-                      <mat-icon class="hinweis-icon" aria-label="Kritische Versuche"
+                      <mat-icon
+                        class="hinweis-icon"
+                        aria-hidden="false"
+                        aria-label="Kritische Versuche"
                         >error</mat-icon
                       >
                     } @else if (m.hinweis === 'warnung') {
-                      <mat-icon class="hinweis-icon" aria-label="Hohe Wiederholungsquote"
+                      <mat-icon
+                        class="hinweis-icon"
+                        aria-hidden="false"
+                        aria-label="Hohe Wiederholungsquote"
                         >warning</mat-icon
                       >
                     }
@@ -267,7 +284,7 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
 
               <ng-container matColumnDef="note">
                 <th mat-header-cell *matHeaderCellDef>Ø Note</th>
-                <td mat-cell *matCellDef="let m">{{ m.averageGrade ?? '–' }}</td>
+                <td mat-cell *matCellDef="let m">{{ noteAnzeige(m.averageGrade) }}</td>
               </ng-container>
 
               <tr mat-header-row *matHeaderRowDef="modulSpalten"></tr>
@@ -452,6 +469,7 @@ export class DashboardComponent implements OnInit {
 
   protected readonly gesamtLp = GESAMT_LP;
   protected readonly warnSchwelle = WIEDERHOLUNGSQUOTE_WARNUNG;
+  protected readonly noteAnzeige = noteAnzeige;
   protected readonly fachsemester = [1, 2, 3, 4, 5, 6];
   protected readonly modulSpalten = [
     'code',

@@ -347,6 +347,7 @@ export interface SemesterSpalte {
         opacity: 0.7;
       }
       .semester-card {
+        position: relative;
         flex: 0 0 270px;
         display: flex;
         flex-direction: column;
@@ -414,16 +415,23 @@ export interface SemesterSpalte {
         font-size: 0.85rem;
       }
       .gesperrt-hinweis {
+        position: absolute;
+        top: 3.1rem;
+        left: 1rem;
+        right: 1rem;
+        z-index: 2;
+        pointer-events: none;
         display: flex;
         align-items: center;
         gap: 0.5rem;
         border: 1px solid var(--status-gesperrt);
         border-radius: 8px;
-        background: color-mix(in srgb, var(--status-gesperrt) 10%, white);
+        background: color-mix(in srgb, var(--status-gesperrt) 12%, white);
         color: var(--status-gesperrt);
         padding: 0.45rem 0.5rem;
         font-size: 0.85rem;
         font-weight: 500;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
       }
       .warnung mat-icon,
       .gesperrt-hinweis mat-icon {
@@ -437,12 +445,6 @@ export interface SemesterSpalte {
       }
       .eintraege {
         min-height: 3.5rem;
-      }
-      app-plan-entry.cdk-drag:not(.cdk-drag-disabled) {
-        cursor: grab;
-      }
-      app-plan-entry.cdk-drag:not(.cdk-drag-disabled):active {
-        cursor: grabbing;
       }
       .cdk-drag-preview {
         box-sizing: border-box;
@@ -705,6 +707,11 @@ export class PlanComponent implements OnInit {
   }
   // --- Verschieben und Entfernen ---
 
+  /** true, wenn das Modul im Zielsemester angeboten wird (unbekannter Turnus = überall erlaubt). */
+  private passtInSemester(moduleCode: string, semester: string): boolean {
+    return passtZumTurnus(this.turnusVon().get(moduleCode) ?? 'BEIDE', semester);
+  }
+
   /** Lässt beim Drag-and-drop nur Spalten mit passendem Turnus zu (unbekannter Turnus = überall erlaubt). */
   readonly kannAblegen = (drag: CdkDrag<PlanEntryDto>, drop: CdkDropList<string>): boolean => {
     const eintrag = drag.data;
@@ -715,8 +722,7 @@ export class PlanComponent implements OnInit {
     if (drag.dropContainer && drag.dropContainer === drop) {
       return true;
     }
-    const turnus = this.turnusVon().get(eintrag.moduleCode) ?? 'BEIDE';
-    return passtZumTurnus(turnus, zielSemester);
+    return this.passtInSemester(eintrag.moduleCode, zielSemester);
   };
 
   abgelegt(event: CdkDragDrop<string, string, PlanEntryDto>): void {
@@ -747,8 +753,7 @@ export class PlanComponent implements OnInit {
     if (!aktiv || aktiv.quellSemester === spalte.semester) {
       return false;
     }
-    const turnus = this.turnusVon().get(aktiv.eintrag.moduleCode) ?? 'BEIDE';
-    return !passtZumTurnus(turnus, spalte.semester);
+    return !this.passtInSemester(aktiv.eintrag.moduleCode, spalte.semester);
   }
 
   protected spalteBetreten(event: CdkDragEnter<string, unknown>): void {

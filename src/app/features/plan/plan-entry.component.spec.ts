@@ -130,4 +130,16 @@ describe('PlanEntryComponent', () => {
     const knopf = (fixture.nativeElement as HTMLElement).querySelector('.leistung');
     expect(knopf?.textContent).toContain('Leistung bearbeiten');
   });
+
+  it('sollte bei ziehbar = true das Grip-Symbol mit cdkDragHandle anzeigen und sonst ausblenden', () => {
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.grip')).toBeNull();
+
+    fixture.componentRef.setInput('ziehbar', true);
+    fixture.detectChanges();
+
+    const grip = (fixture.nativeElement as HTMLElement).querySelector('.grip');
+    expect(grip).not.toBeNull();
+    expect(grip?.hasAttribute('cdkdraghandle')).toBe(true);
+  });
 });

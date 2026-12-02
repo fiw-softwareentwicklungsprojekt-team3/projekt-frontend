@@ -1,3 +1,4 @@
+import { DragDropModule } from '@angular/cdk/drag-drop';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -21,7 +22,7 @@ import {
 @Component({
   selector: 'app-plan-entry',
   standalone: true,
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatSelectModule],
+  imports: [DragDropModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatSelectModule],
   template: `
     <article
       class="eintrag"
@@ -31,7 +32,7 @@ import {
       <div class="kopf">
         <div class="kopf-links">
           @if (ziehbar()) {
-            <mat-icon class="grip" aria-hidden="true" title="Zum Verschieben ziehen">drag_indicator</mat-icon>
+            <mat-icon class="grip" cdkDragHandle aria-hidden="true" title="Zum Verschieben ziehen">drag_indicator</mat-icon>
           }
           <strong>{{ eintrag().moduleCode }}</strong>
           <span class="lp">{{ eintrag().lp }} LP</span>
@@ -142,14 +143,22 @@ import {
         flex-wrap: wrap;
       }
       .grip {
+        box-sizing: content-box;
         font-size: 18px;
         width: 18px;
         height: 18px;
         line-height: 18px;
-        margin-left: -4px;
-        margin-right: 2px;
+        padding: 4px;
+        margin: -4px 2px -4px -6px;
         color: #999;
         flex-shrink: 0;
+        cursor: grab;
+      }
+      .grip:active {
+        cursor: grabbing;
+      }
+      :host.cdk-drag-disabled .grip {
+        cursor: default;
       }
       .eintrag:hover .grip {
         color: #555;

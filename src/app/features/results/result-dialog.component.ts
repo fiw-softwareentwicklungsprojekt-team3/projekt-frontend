@@ -35,6 +35,16 @@ export interface ResultDialogData {
   moduleCode: string | null;
   /** Bestehende Leistung zum Bearbeiten; null beim Neu-Eintragen. */
   bestehend: ResultResponse | null;
+  /**
+   * Modulcodes, für die es schon eine Leistung gibt. Sie sind in der Modulauswahl gesperrt,
+   * damit eine neue Eingabe die bestehende Leistung nicht überschreibt (bearbeiten geht über die Liste).
+   */
+  eingetragen?: string[];
+  /**
+   * Nur „Belegt“ ist möglich (E28, B65 neben der belegten Bachelorarbeit). Der Status ist dann
+   * fest; abschließen geht erst, wenn die Voraussetzungen bestanden sind.
+   */
+  nurBelegen?: boolean;
 }
 
 /** Ergebnis beim Schließen. Beim Abbrechen kommt undefined zurück. */
@@ -58,7 +68,12 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
           <mat-label>Modul</mat-label>
           <mat-select [value]="moduleCode()" (selectionChange)="moduleGewaehlt($event.value)">
             @for (m of modulListe(); track m.code) {
-              <mat-option [value]="m.code">{{ m.code }} – {{ m.name }}</mat-option>
+              <mat-option [value]="m.code" [disabled]="eingetrageneCodes.has(m.code)">
+                {{ m.code }} – {{ m.name }}
+                @if (eingetrageneCodes.has(m.code)) {
+                  · bereits eingetragen
+                }
+              </mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -80,10 +95,18 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
           <mat-label>Status</mat-label>
           <mat-select [value]="status()" (selectionChange)="statusGeaendert($event.value)">
             <mat-option value="BELEGT">{{ statusText.BELEGT }}</mat-option>
-            <mat-option value="BESTANDEN">{{ statusText.BESTANDEN }}</mat-option>
-            <mat-option value="NICHT_BESTANDEN">{{ statusText.NICHT_BESTANDEN }}</mat-option>
+            @if (!daten.nurBelegen) {
+              <mat-option value="BESTANDEN">{{ statusText.BESTANDEN }}</mat-option>
+              <mat-option value="NICHT_BESTANDEN">{{ statusText.NICHT_BESTANDEN }}</mat-option>
+            }
           </mat-select>
         </mat-form-field>
+        @if (daten.nurBelegen) {
+          <p class="hinweis nur-belegen">
+            Nur belegen möglich: Die Voraussetzungen dürfen im selben Semester erfüllt werden.
+            Abschließen kannst du das Modul, sobald sie bestanden sind.
+          </p>
+        }
         @if (feldFehler()['status']) {
           <p class="fehler" role="alert">{{ feldFehler()['status'] }}</p>
         }
@@ -210,6 +233,12 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
         margin: 0 0 1rem;
       }
 
+      .hinweis {
+        margin: -0.5rem 0 0.85rem;
+        font-size: 0.875rem;
+        color: var(--status-warnung);
+      }
+
       .fehler {
         color: var(--status-gesperrt);
         font-size: 0.85rem;
@@ -256,6 +285,8 @@ export class ResultDialogComponent implements OnInit {
   readonly maxKurstitel = MAX_KURSTITEL;
   readonly noteText = noteText;
   readonly statusText = STATUS_TEXT;
+  /** Module mit bestehender Leistung; in der Modulauswahl gesperrt. */
+  readonly eingetrageneCodes = new Set(this.daten.eingetragen ?? []);
 
   // --- Zustand: Modul ---
 
@@ -268,7 +299,9 @@ export class ResultDialogComponent implements OnInit {
 
   // --- Zustand: Eingaben, bei bestehender Leistung vorbelegt ---
 
-  readonly status = signal<LeistungsStatus>(this.daten.bestehend?.status ?? 'BESTANDEN');
+  readonly status = signal<LeistungsStatus>(
+    this.daten.nurBelegen ? 'BELEGT' : (this.daten.bestehend?.status ?? 'BESTANDEN'),
+  );
   /** Kalendersemester der Leistung, z. B. "WS 2026" (nicht das empfohlene Fachsemester des Moduls). */
   readonly semester = signal<string>(this.daten.bestehend?.semester ?? '');
   readonly note = signal<number | null>(this.daten.bestehend?.grade ?? null);

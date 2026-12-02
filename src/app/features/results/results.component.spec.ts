@@ -3,10 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
-import { ProgressResponse } from '../../core/services/progress.service';
+import { OpenModuleDto, ProgressResponse } from '../../core/services/progress.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent } from './result-dialog.component';
-import { ResultsComponent } from './results.component';
+import { leistungenSortieren, ResultsComponent } from './results.component';
 
 /**
  * Tests für die Seite „Meine Leistungen“ (US-57): Anzeige, Zustände und das Öffnen des Dialogs
@@ -55,7 +55,7 @@ describe('ResultsComponent', () => {
   function ladenBeantworten(results: ResultResponse[], earnedLp = 0): void {
     httpMock.expectOne('/api/progress').flush(fortschritt(earnedLp));
     httpMock.expectOne('/api/results').flush(results);
-    httpMock.expectOne('/api/modules').flush([{ code: 'B11', name: 'Programmierung 1' }]);
+    httpMock.expectOne('/api/modules').flush([{ code: 'B11', name: 'Programmierung 1', lp: 6 }]);
     fixture.detectChanges();
   }
 
@@ -89,16 +89,18 @@ describe('ResultsComponent', () => {
     expect(text()).not.toContain('Leistungen werden geladen');
   });
 
-  it('sollte Status, Note, Semester, Versuch und Modulname anzeigen', () => {
+  it('sollte Code, Name, LP, Status und „Semester · Note · Versuch“ anzeigen', () => {
     mitDialogErgebnis(undefined);
     ladenBeantworten([bestanden]);
 
-    expect(text()).toContain('B11');
-    expect(text()).toContain('Programmierung 1');
-    expect(text()).toContain('Bestanden');
-    expect(text()).toContain('Note: 2,3');
-    expect(text()).toContain('Semester: WS 2026');
-    expect(text()).toContain('Versuch: 1');
+    const karte = (fixture.nativeElement as HTMLElement).querySelector('.karte')!;
+    expect(karte.querySelector('.titel')?.textContent).toContain('B11 Programmierung 1');
+    expect(karte.querySelector('.lp')?.textContent?.trim()).toBe('6 LP');
+    expect(karte.querySelector('.status')?.textContent).toContain('Bestanden');
+    expect(karte.querySelector('.angaben')?.textContent).toContain('WS 2026 · Note 2,3 · 1. Versuch');
+    expect(karte.querySelector('.bearbeiten')?.getAttribute('aria-label')).toBe(
+      'Leistung B11 bearbeiten',
+    );
   });
 
   it('sollte den Status in den Statusfarben der Design-Regeln kennzeichnen', () => {
@@ -116,15 +118,97 @@ describe('ResultsComponent', () => {
     ladenBeantworten([awe]);
 
     expect(text()).toContain('AWE-Kurs: AWE-123 – Rhetorik');
-    expect(text()).toContain('Semester: –');
+    expect(text()).toContain('ohne Semester · 1. Versuch');
   });
 
-  it('sollte bei leerem Leistungsstand einen Hinweis anzeigen, auch in der Übersicht', () => {
+  it('sollte bei leerem Leistungsstand genau einen Hinweis mit Knopf zeigen', () => {
     mitDialogErgebnis(undefined);
     ladenBeantworten([]);
 
-    expect(text()).toContain('Noch keine Leistungen eingetragen');
-    expect(text()).toContain('Du hast noch keine Leistungen eingetragen');
+    expect(text().match(/noch keine Leistungen eingetragen/gi)?.length).toBe(1);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.erste-eintragen')?.click();
+    expect(dialogOeffnen).toHaveBeenCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: null, bestehend: null, eingetragen: [] } }),
+    );
+  });
+
+  it('sollte Leistungen nach Semester sortieren, neuestes zuerst, ohne Semester am Ende', () => {
+    expect(
+      leistungenSortieren([
+        awe,
+        { ...bestanden, moduleCode: 'B13', semester: 'WS 2026' },
+        { ...bestanden, moduleCode: 'B21', semester: 'SS 2027' },
+        bestanden,
+      ]).map((l) => l.moduleCode),
+    ).toEqual(['B21', 'B11', 'B13', 'B63']);
+  });
+
+  it('sollte belegte Leistungen unter den abgeschlossenen in einer eigenen Gruppe zeigen', () => {
+    mitDialogErgebnis(undefined);
+    const nichtBestanden: ResultResponse = {
+      ...bestanden,
+      moduleCode: 'B12',
+      status: 'NICHT_BESTANDEN',
+      grade: 5.0,
+    };
+    ladenBeantworten([awe, bestanden, nichtBestanden]);
+
+    const element = fixture.nativeElement as HTMLElement;
+    const codes = (liste: Element | null) =>
+      Array.from(liste?.querySelectorAll('.karte strong') ?? []).map((e) => e.textContent);
+    expect(codes(element.querySelector('.liste--abgeschlossen'))).toEqual(['B11', 'B12']);
+    expect(codes(element.querySelector('.liste--belegt'))).toEqual(['B63']);
+    expect(element.querySelector('h2.gruppe')?.textContent).toContain('Belegt');
+    const listen = Array.from(element.querySelectorAll('.liste'));
+    expect(listen.map((l) => l.classList.contains('liste--belegt'))).toEqual([false, true]);
+  });
+
+  it('sollte ohne belegte Leistungen keine Gruppe „Belegt“ zeigen', () => {
+    mitDialogErgebnis(undefined);
+    ladenBeantworten([bestanden]);
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('h2.gruppe')).toBeFalsy();
+  });
+
+  it('sollte bei „Leistung eintragen“ die Module mit bestehender Leistung übergeben', () => {
+    mitDialogErgebnis(undefined);
+    ladenBeantworten([bestanden, awe]);
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.eintragen')?.click();
+
+    expect(dialogOeffnen).toHaveBeenCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({
+        data: { moduleCode: null, bestehend: null, eingetragen: ['B11', 'B63'] },
+      }),
+    );
+  });
+
+  it('sollte aus der Übersicht den Dialog mit dem Modul öffnen, bei „Belegen“ mit nurBelegen', () => {
+    mitDialogErgebnis(undefined);
+    ladenBeantworten([]);
+    const offen: OpenModuleDto = {
+      moduleCode: 'B34',
+      moduleName: 'Softwareentwicklungsprojekt',
+      recommendedSemester: 3,
+      lp: 10,
+      resultStatus: null,
+      locked: false,
+      lockReasons: [],
+    };
+
+    component.modulEintragen({ modul: offen, nurBelegen: false });
+    expect(dialogOeffnen).toHaveBeenLastCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: 'B34', bestehend: null } }),
+    );
+
+    component.modulEintragen({ modul: { ...offen, moduleCode: 'B65', locked: true }, nurBelegen: true });
+    expect(dialogOeffnen).toHaveBeenLastCalledWith(
+      ResultDialogComponent,
+      expect.objectContaining({ data: { moduleCode: 'B65', bestehend: null, nurBelegen: true } }),
+    );
   });
 
   it('sollte bei einem Fehler die Meldung des Backends anzeigen', () => {
@@ -162,7 +246,7 @@ describe('ResultsComponent', () => {
     // Der Dialog wird ohne Modul und ohne Leistung geöffnet (Modulauswahl im Dialog).
     expect(dialogOeffnen).toHaveBeenCalledWith(
       ResultDialogComponent,
-      expect.objectContaining({ data: { moduleCode: null, bestehend: null } }),
+      expect.objectContaining({ data: { moduleCode: null, bestehend: null, eingetragen: [] } }),
     );
     // Nach dem Ergebnis „gespeichert“ (PUT) werden Liste und Fortschritt neu geladen.
     ladenBeantworten([bestanden], 6);
@@ -183,7 +267,7 @@ describe('ResultsComponent', () => {
     );
     // Nach dem Ergebnis „geloescht“ (DELETE) werden Liste und Fortschritt neu geladen.
     ladenBeantworten([]);
-    expect(text()).toContain('Noch keine Leistungen eingetragen');
+    expect(text()).toContain('Du hast noch keine Leistungen eingetragen');
     expect(text()).toContain('0 von 180 LP');
   });
 

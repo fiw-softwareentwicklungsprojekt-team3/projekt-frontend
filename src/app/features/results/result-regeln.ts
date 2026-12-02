@@ -23,6 +23,22 @@ export const MODULE_MIT_ANGEBOT: readonly string[] = ['B16', 'B26', 'B41', 'B54'
 /** Module mit AWE-Kurs (courseCode, courseTitle). */
 export const MODULE_MIT_KURS: readonly string[] = ['B63', 'B64'];
 
+/**
+ * Unbenotete Module (benotet = false im Modulkatalog, z. B. das Fachpraktikum B43).
+ * Sie bekommen in der Fortschritts-Übersicht keinen Knopf zum Eintragen.
+ */
+export const MODULE_OHNE_NOTE: readonly string[] = ['B43'];
+
+/**
+ * Module, deren notwendige Voraussetzungen auch im selben Semester erfüllt werden dürfen (E28,
+ * gleiches_semester im Backend), mit den vorausgesetzten Modulen. Betrifft nur B65: Kolloquium
+ * und Bachelorarbeit (B66) schließen gemeinsam das Studium ab. Solange B66 belegt ist, darf B65
+ * belegt, aber noch nicht abgeschlossen werden.
+ */
+export const MODULE_GLEICHES_SEMESTER: Readonly<Record<string, readonly string[]>> = {
+  B65: ['B66'],
+};
+
 /** Höchstlänge der Veranstaltungsnummer. */
 export const MAX_KURSNUMMER = 30;
 

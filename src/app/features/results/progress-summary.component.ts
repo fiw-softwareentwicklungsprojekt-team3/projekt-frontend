@@ -1,4 +1,5 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, output, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -10,7 +11,7 @@ import {
   ProgressResponse,
   ProgressService,
 } from '../../core/services/progress.service';
-import { noteText } from './result-regeln';
+import { MODULE_GLEICHES_SEMESTER, MODULE_OHNE_NOTE, noteText } from './result-regeln';
 
 /** Modulcode der Bachelorarbeit. */
 export const BACHELORARBEIT_CODE = 'B66';
@@ -31,19 +32,48 @@ export interface SemesterGruppe {
 }
 
 /**
+ * Stand der Bachelorarbeit in der Kennzahl. Ist sie noch nicht möglich, gibt es keine Kennzahl;
+ * das zeigen die Striche am LP-Balken.
+ */
+export type BachelorarbeitStufe = 'BESTANDEN' | 'REGULAER' | 'MIT_ZULASSUNG';
+
+/** Knopf an einem offenen Modul. */
+export type ModulKnopf = 'EINTRAGEN' | 'BELEGEN';
+
+/** Was die Seite beim Klick auf den Knopf eines offenen Moduls bekommt. */
+export interface ModulAktion {
+  modul: OpenModuleDto;
+  /** true bei „Belegen“: Im Dialog ist nur der Status „Belegt“ möglich (E28). */
+  nurBelegen: boolean;
+}
+
+/** Ein Strich am LP-Balken. */
+export interface LpGrenze {
+  lp: number;
+  /** Position auf dem Balken in Prozent. */
+  prozent: number;
+}
+
+/**
  * Fortschritts-Übersicht oben auf „Meine Leistungen“ (US-59), Daten aus GET /api/progress (US-58).
- * Zeigt LP mit Fortschrittsbalken, Notenschnitt, ob die Bachelorarbeit möglich ist, und die
- * offenen Pflichtmodule nach empfohlenem Semester (aufklappbar, das erste Semester ist offen). Gesperrte Module sind rot und nennen den Grund.
+ * Zeigt LP mit Fortschrittsbalken (Striche an den Grenzen der Bachelorarbeit), Notenschnitt,
+ * den Stand der Bachelorarbeit und die offenen Pflichtmodule ohne Leistung nach empfohlenem
+ * Semester (aufklappbar). Gesperrte Module sind rot und nennen den Grund. Freie Module haben
+ * einen Knopf „Eintragen“, B65 „Belegen“ (E28); die Seite öffnet dann den Dialog.
  * Die Seite ruft {@link laden} nach jedem Speichern oder Löschen einer Leistung erneut auf.
  */
 @Component({
   selector: 'app-progress-summary',
   standalone: true,
-  imports: [MatExpansionModule, MatIconModule, MatProgressBarModule, MatProgressSpinnerModule],
+  imports: [
+    MatButtonModule,
+    MatExpansionModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatProgressSpinnerModule,
+  ],
   template: `
-    <section class="fortschritt" aria-labelledby="fortschritt-titel">
-      <h2 id="fortschritt-titel">Mein Fortschritt</h2>
-
+    <section class="fortschritt" aria-label="Mein Fortschritt">
       @if (laedt()) {
         <div class="ladezustand" role="status">
           <mat-spinner diameter="36" />
@@ -55,40 +85,63 @@ export interface SemesterGruppe {
           <span>{{ fehler() }}</span>
         </div>
       } @else if (fortschritt(); as f) {
-        @if (ohneLeistungen()) {
-          <p class="leer">
-            Du hast noch keine Leistungen eingetragen. Trag deine erste Leistung ein, um deinen
-            Fortschritt zu sehen.
-          </p>
-        }
-
         <div class="kennzahlen">
           <div class="kennzahl lp">
             <span class="label">Leistungspunkte</span>
             <span class="wert">{{ lpText(f) }}</span>
-            <mat-progress-bar
-              mode="determinate"
-              [value]="f.progressPercent"
-              aria-label="Fortschritt in Leistungspunkten"
-            />
-          </div>
-
-          <div class="kennzahl">
-            <span class="label">Notendurchschnitt</span>
-            <span class="wert note">
-              {{ f.averageGrade === null ? 'noch keine Note' : noteText(f.averageGrade) }}
+            <div class="balken">
+              <mat-progress-bar
+                mode="determinate"
+                [value]="f.progressPercent"
+                aria-label="Fortschritt in Leistungspunkten"
+              />
+              @for (g of grenzen(); track g.lp; let erste = $first) {
+                <span
+                  class="grenze"
+                  [class.grenze--erreicht]="f.earnedLp >= g.lp"
+                  [style.left.%]="g.prozent"
+                  aria-hidden="true"
+                ></span>
+                <span
+                  class="grenze-zahl"
+                  [class.grenze-zahl--links]="erste"
+                  [style.left.%]="g.prozent"
+                  aria-hidden="true"
+                  >{{ g.lp }}</span
+                >
+              }
+            </div>
+            <span class="legende">
+              Bachelorarbeit: ab {{ minLp }} LP mit Zulassung, ab {{ regulaerLp }} LP regulär
             </span>
           </div>
 
           <div class="kennzahl">
-            <span class="label">Bachelorarbeit</span>
-            <span class="wert bachelorarbeit">{{ bachelorarbeitText(f) }}</span>
+            <span class="label">Notendurchschnitt</span>
+            <span class="wert note" [class.note--zahl]="f.averageGrade !== null">
+              {{ f.averageGrade === null ? 'noch keine Note' : noteText(f.averageGrade) }}
+            </span>
           </div>
+
+          @if (bachelorarbeit(); as stufe) {
+            <div class="kennzahl">
+              <span class="label">Bachelorarbeit</span>
+              <span class="wert bachelorarbeit" [class]="'bachelorarbeit--' + stufe">
+                {{ bachelorarbeitText[stufe] }}
+              </span>
+            </div>
+          }
         </div>
 
-        <h3>Offene Pflichtmodule</h3>
+        <h2>Offene Pflichtmodule</h2>
         @if (gruppen().length === 0) {
-          <p class="alles-bestanden">Alle Pflichtmodule sind bestanden.</p>
+          <p class="alles-bestanden">
+            {{
+              anzahlEingetragen() > 0
+                ? 'Keine offenen Pflichtmodule mehr, die übrigen sind eingetragen.'
+                : 'Alle Pflichtmodule sind bestanden.'
+            }}
+          </p>
         } @else {
           <mat-accordion multi class="semester-liste">
             @for (g of gruppen(); track g.semester; let erste = $first) {
@@ -108,13 +161,29 @@ export interface SemesterGruppe {
                   @for (m of g.module; track m.moduleCode) {
                     <li class="modul" [class.modul--gesperrt]="m.locked">
                       <div class="kopf">
-                        <span>
+                        <span class="titel">
                           @if (m.locked) {
                             <mat-icon class="schloss" aria-hidden="true">lock</mat-icon>
                           }
                           <strong>{{ m.moduleCode }}</strong> {{ m.moduleName }}
                         </span>
                         <span class="lp">{{ m.lp }} LP</span>
+                        <!-- Fester Platz für den Knopf, damit die LP auch ohne Knopf bündig stehen. -->
+                        <span class="knopf-platz">
+                          @if (knopf(m); as art) {
+                            <button
+                              mat-button
+                              type="button"
+                              class="modul-eintragen"
+                              [attr.aria-label]="knopfText[art] + ': ' + m.moduleCode"
+                              (click)="
+                                modulEintragen.emit({ modul: m, nurBelegen: art === 'BELEGEN' })
+                              "
+                            >
+                              {{ knopfText[art] }}
+                            </button>
+                          }
+                        </span>
                       </div>
                       @if (m.locked) {
                         <div class="gruende">
@@ -140,12 +209,9 @@ export interface SemesterGruppe {
         margin-bottom: 2rem;
       }
 
+      /* Gleiche Größe wie „Eingetragene Leistungen“ auf der Seite. */
       h2 {
-        margin: 0 0 0.75rem;
-      }
-
-      h3 {
-        margin: 1.25rem 0 0.5rem;
+        margin: 1.5rem 0 0.75rem;
       }
 
       .semester-liste {
@@ -202,32 +268,24 @@ export interface SemesterGruppe {
         border: 1px solid var(--mat-sys-error);
       }
 
-      .leer {
-        border: 1px solid var(--htw-grey, #afafaf);
-        border-radius: 8px;
-        padding: 1rem;
-        margin: 0 0 1rem;
-      }
-
       .kennzahlen {
-        display: grid;
-        grid-template-columns: 2fr 1fr 1fr;
+        display: flex;
+        flex-wrap: wrap;
         gap: 1rem;
       }
 
-      @media (max-width: 700px) {
-        .kennzahlen {
-          grid-template-columns: 1fr;
-        }
-      }
-
       .kennzahl {
+        flex: 1 1 10rem;
         display: flex;
         flex-direction: column;
         gap: 0.25rem;
         border: 1px solid var(--htw-grey, #afafaf);
         border-radius: 8px;
         padding: 0.75rem 1rem;
+      }
+
+      .kennzahl.lp {
+        flex: 2 1 18rem;
       }
 
       .label {
@@ -238,6 +296,65 @@ export interface SemesterGruppe {
       .wert {
         font-size: 1.125rem;
         font-weight: 500;
+      }
+
+      /* Die Note füllt die Höhe der Kennzahl und steht groß in der Mitte. */
+      .note {
+        flex: 1;
+        display: flex;
+        align-items: center;
+      }
+
+      .note--zahl {
+        font-size: 2.5rem;
+        line-height: 1;
+      }
+
+      .bachelorarbeit--BESTANDEN,
+      .bachelorarbeit--REGULAER {
+        color: var(--status-bestanden);
+      }
+
+      .bachelorarbeit--MIT_ZULASSUNG {
+        color: var(--status-warnung);
+      }
+
+      .balken {
+        position: relative;
+        margin: 0.5rem 0 1.25rem;
+      }
+
+      .grenze {
+        position: absolute;
+        top: -4px;
+        width: 2px;
+        height: 12px;
+        background: var(--status-offen);
+        transform: translateX(-1px);
+      }
+
+      .grenze--erreicht {
+        background: var(--status-bestanden);
+      }
+
+      .grenze-zahl {
+        position: absolute;
+        top: 10px;
+        font-size: 0.75rem;
+        color: var(--status-offen);
+        padding-left: 3px;
+      }
+
+      /* Die Zahl am ersten Strich steht links davon, damit sich 141 und 151 nicht überlappen. */
+      .grenze-zahl--links {
+        transform: translateX(-100%);
+        padding-left: 0;
+        padding-right: 3px;
+      }
+
+      .legende {
+        font-size: 0.75rem;
+        color: var(--status-offen);
       }
 
       .module {
@@ -251,7 +368,7 @@ export interface SemesterGruppe {
       .modul {
         border: 1px solid var(--htw-grey, #afafaf);
         border-radius: 8px;
-        padding: 0.5rem 0.75rem;
+        padding: 0.25rem 0.25rem 0.5rem 0.75rem;
       }
 
       .modul--gesperrt {
@@ -261,9 +378,13 @@ export interface SemesterGruppe {
 
       .kopf {
         display: flex;
-        justify-content: space-between;
+        align-items: center;
         gap: 0.5rem;
         overflow-wrap: anywhere;
+      }
+
+      .titel {
+        flex: 1;
       }
 
       .schloss {
@@ -279,19 +400,36 @@ export interface SemesterGruppe {
         white-space: nowrap;
       }
 
+      .knopf-platz {
+        display: flex;
+        justify-content: flex-end;
+        min-width: 7.5rem;
+        min-height: 40px;
+      }
+
       .gruende {
         color: var(--status-gesperrt);
         font-size: 0.875rem;
-        margin-top: 0.25rem;
       }
     `,
   ],
 })
 export class ProgressSummaryComponent implements OnInit, OnDestroy {
-  /** true, wenn die Seite weiß, dass es noch keine Leistungen gibt (dann erscheint ein Hinweis). */
-  readonly ohneLeistungen = input(false);
+  /** Knopf an einem offenen Modul; die Seite öffnet den Dialog. */
+  readonly modulEintragen = output<ModulAktion>();
 
   readonly noteText = noteText;
+  readonly minLp = BACHELORARBEIT_MIN_LP;
+  readonly regulaerLp = BACHELORARBEIT_REGULAER_LP;
+  readonly knopfText: Record<ModulKnopf, string> = {
+    EINTRAGEN: 'Eintragen',
+    BELEGEN: 'Belegen',
+  };
+  readonly bachelorarbeitText: Record<BachelorarbeitStufe, string> = {
+    BESTANDEN: 'Bestanden',
+    REGULAER: 'Möglich',
+    MIT_ZULASSUNG: 'Nur mit Zulassung durch den Prüfungsausschuss möglich',
+  };
 
   private readonly progressService = inject(ProgressService);
   private anfrage?: Subscription;
@@ -300,10 +438,24 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
   readonly laedt = signal(true);
   readonly fehler = signal('');
 
-  /** Offene Module nach empfohlenem Fachsemester gruppiert, aufsteigend. */
+  /**
+   * Offene Pflichtmodule ohne Leistung. Belegte und nicht bestandene sind schon eingetragen und
+   * stehen unten in der Leistungsliste; das Backend zählt sie zu openModules, weil sie noch nicht
+   * bestanden sind.
+   */
+  readonly offeneModule = computed(() =>
+    (this.fortschritt()?.openModules ?? []).filter((m) => m.resultStatus === null),
+  );
+
+  /** Anzahl der eingetragenen, aber nicht bestandenen Pflichtmodule (für den Hinweis). */
+  readonly anzahlEingetragen = computed(
+    () => (this.fortschritt()?.openModules ?? []).length - this.offeneModule().length,
+  );
+
+  /** Offene Module ohne Leistung nach empfohlenem Fachsemester gruppiert, aufsteigend. */
   readonly gruppen = computed<SemesterGruppe[]>(() => {
     const gruppen = new Map<number, OpenModuleDto[]>();
-    for (const m of this.fortschritt()?.openModules ?? []) {
+    for (const m of this.offeneModule()) {
       gruppen.set(m.recommendedSemester, [...(gruppen.get(m.recommendedSemester) ?? []), m]);
     }
     return [...gruppen.entries()]
@@ -313,6 +465,37 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
         module,
         gesperrt: module.filter((m) => m.locked).length,
       }));
+  });
+
+  /**
+   * Stand der Bachelorarbeit für die Kennzahl, oder null, wenn sie noch nicht möglich ist.
+   * B66 ist Pflichtmodul: Fehlt es in openModules, ist es bestanden. Das prüft das Backend bei
+   * den beiden Flags nicht, deshalb kommt es zuerst. Höchstens eins der Flags ist true.
+   */
+  readonly bachelorarbeit = computed<BachelorarbeitStufe | null>(() => {
+    const f = this.fortschritt();
+    if (!f) {
+      return null;
+    }
+    if (!f.openModules.some((m) => m.moduleCode === BACHELORARBEIT_CODE)) {
+      return 'BESTANDEN';
+    }
+    if (f.bachelorThesisEligible) {
+      return 'REGULAER';
+    }
+    if (f.bachelorThesisNeedsApproval) {
+      return 'MIT_ZULASSUNG';
+    }
+    return null;
+  });
+
+  /** Striche am LP-Balken für die Grenzen der Bachelorarbeit. */
+  readonly grenzen = computed<LpGrenze[]>(() => {
+    const gesamt = this.fortschritt()?.totalLp || 180;
+    return [BACHELORARBEIT_MIN_LP, BACHELORARBEIT_REGULAER_LP].map((lp) => ({
+      lp,
+      prozent: (lp / gesamt) * 100,
+    }));
   });
 
   ngOnInit(): void {
@@ -343,6 +526,34 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
         this.fehler.set(fehlermeldung(fehler, 'Der Fortschritt konnte nicht geladen werden.'));
       },
     });
+  }
+
+  /**
+   * Welcher Knopf an einem offenen Modul (ohne Leistung) steht, oder null für keinen:
+   * - unbenotete Module (z. B. B43): keiner
+   * - frei: „Eintragen“
+   * - gesperrt, aber die Voraussetzungen dürfen im selben Semester erfüllt werden (E28, nur B65)
+   *   und alle vorausgesetzten Module sind belegt oder bestanden: „Belegen“
+   * - sonst gesperrt: keiner
+   */
+  knopf(modul: OpenModuleDto): ModulKnopf | null {
+    if (MODULE_OHNE_NOTE.includes(modul.moduleCode)) {
+      return null;
+    }
+    if (!modul.locked) {
+      return 'EINTRAGEN';
+    }
+    const vorausgesetzt = MODULE_GLEICHES_SEMESTER[modul.moduleCode];
+    if (vorausgesetzt && vorausgesetzt.every((code) => this.belegtOderBestanden(code))) {
+      return 'BELEGEN';
+    }
+    return null;
+  }
+
+  /** Ein Pflichtmodul ist belegt oder bestanden (bestandene stehen nicht in openModules). */
+  private belegtOderBestanden(code: string): boolean {
+    const offen = this.fortschritt()?.openModules.find((m) => m.moduleCode === code);
+    return !offen || offen.resultStatus === 'BELEGT';
   }
 
   /**
@@ -378,19 +589,5 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
   lpText(f: ProgressResponse): string {
     const prozent = f.progressPercent.toLocaleString('de-DE', { maximumFractionDigits: 1 });
     return `${f.earnedLp} von ${f.totalLp} LP (${prozent} %)`;
-  }
-
-  /**
-   * Ob die Bachelorarbeit möglich ist. Das Backend setzt höchstens eins der beiden Flags:
-   * regulär (ab 151 LP) oder nur mit Zulassung durch den Prüfungsausschuss (141–150 LP).
-   */
-  bachelorarbeitText(f: ProgressResponse): string {
-    if (f.bachelorThesisEligible) {
-      return 'Möglich';
-    }
-    if (f.bachelorThesisNeedsApproval) {
-      return 'Nur mit Zulassung durch den Prüfungsausschuss möglich';
-    }
-    return 'Noch nicht möglich';
   }
 }

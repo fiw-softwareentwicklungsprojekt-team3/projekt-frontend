@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { AuthService } from '../../core/services/auth.service';
 import { ModuleDetailDto } from '../../core/services/module.service';
 import { ResultResponse } from '../../core/services/result.service';
@@ -54,6 +56,7 @@ describe('ResultDialogComponent', () => {
     daten: ResultDialogData,
     detail?: ModuleDetailDto,
     startSemester: string | null = 'WS 2026',
+    module: { code: string; name: string }[] = [{ code: 'B11', name: 'Programmierung 1' }],
   ): void {
     TestBed.configureTestingModule({
       imports: [ResultDialogComponent],
@@ -79,7 +82,7 @@ describe('ResultDialogComponent', () => {
     if (detail) {
       httpMock.expectOne(`/api/modules/${detail.code}`).flush(detail);
     } else {
-      httpMock.expectOne('/api/modules').flush([{ code: 'B11', name: 'Programmierung 1' }]);
+      httpMock.expectOne('/api/modules').flush(module);
     }
     fixture.detectChanges();
   }
@@ -299,6 +302,42 @@ describe('ResultDialogComponent', () => {
     component.moduleGewaehlt('B11');
     httpMock.expectOne('/api/modules/B11').flush(detailFuer('B11'));
     expect(component.detail()?.code).toBe('B11');
+  });
+
+  it('sollte Module mit bestehender Leistung in der Modulauswahl sperren und kennzeichnen', async () => {
+    erzeugen({ moduleCode: null, bestehend: null, eingetragen: ['B11'] }, undefined, 'WS 2026', [
+      { code: 'B11', name: 'Programmierung 1' },
+      { code: 'B12', name: 'Rechnerarchitektur/Betriebssysteme' },
+    ]);
+
+    fixture.debugElement.query(By.directive(MatSelect)).componentInstance.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const optionen = Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
+    const b11 = optionen.find((o) => o.textContent?.includes('B11'))!;
+    const b12 = optionen.find((o) => o.textContent?.includes('B12'))!;
+    expect(b11.getAttribute('aria-disabled')).toBe('true');
+    expect(b11.textContent).toContain('bereits eingetragen');
+    expect(b12.getAttribute('aria-disabled')).toBe('false');
+    expect(b12.textContent).not.toContain('bereits eingetragen');
+  });
+
+  it('sollte bei „nur Belegen“ (E28) den Status auf „Belegt“ festlegen und einen Hinweis zeigen', async () => {
+    erzeugen({ moduleCode: 'B65', bestehend: null, nurBelegen: true }, detailFuer('B65'));
+
+    expect(component.status()).toBe('BELEGT');
+    expect(text()).toContain('Nur belegen möglich');
+
+    // In der Statusauswahl steht nur „Belegt“.
+    const statusAuswahl = fixture.debugElement
+      .queryAll(By.directive(MatSelect))
+      .find((s) => s.componentInstance.value === 'BELEGT')!;
+    statusAuswahl.componentInstance.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const optionen = Array.from(document.querySelectorAll('mat-option')).map((o) => o.textContent?.trim());
+    expect(optionen).toEqual(['Belegt']);
   });
 
   it('sollte beim Abbrechen ohne Ergebnis schließen', () => {

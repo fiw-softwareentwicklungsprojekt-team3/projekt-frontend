@@ -29,9 +29,8 @@ export interface ResultRequest {
 }
 
 /**
- * Lesen der eigenen Leistungen (/api/results).
- * Die Plan-Seite braucht nur die Liste, um bestandene Module zu markieren.
- * Eintragen und Löschen kommen mit US-57 dazu.
+ * Zugriff auf die eigenen Leistungen (/api/results): Lesen, Speichern (PUT) und Löschen (DELETE).
+ * Die Plan-Seite nutzt die Liste, um bestandene Module zu markieren; der Leistungsdialog speichert und löscht.
  */
 @Injectable({ providedIn: 'root' })
 export class ResultService {

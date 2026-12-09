@@ -1,10 +1,11 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { catchError, forkJoin, of } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
 import { ModuleDto, ModuleService } from '../../core/services/module.service';
 import { ResultResponse, ResultService } from '../../core/services/result.service';
+import { ProgressSummaryComponent } from './progress-summary.component';
 import {
   ResultDialogComponent,
   ResultDialogData,
@@ -18,12 +19,13 @@ import {
 /**
  * Seite „Meine Leistungen“ für Studierende (US-57): alle Leistungen aus GET /api/results,
  * auch ohne Planeintrag (z. B. anerkannte Leistungen). Eintragen und Bearbeiten laufen über
- * ResultDialogComponent; nach Speichern oder Löschen lädt die Seite die Liste neu.
+ * ResultDialogComponent; nach Speichern oder Löschen lädt die Seite die Liste und die
+ * Fortschritts-Übersicht oben (US-59) neu.
  */
 @Component({
   selector: 'app-results',
   standalone: true,
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, ProgressSummaryComponent],
   template: `
     <section class="page-container">
       <header class="page-header">
@@ -32,6 +34,8 @@ import {
           Leistung eintragen
         </button>
       </header>
+
+      <app-progress-summary [ohneLeistungen]="!laedt() && !fehler() && leistungen().length === 0" />
 
       @if (laedt()) {
         <p class="ladezustand">Leistungen werden geladen …</p>
@@ -159,6 +163,8 @@ export class ResultsComponent implements OnInit {
   private readonly resultService = inject(ResultService);
   private readonly moduleService = inject(ModuleService);
   private readonly dialog = inject(MatDialog);
+  /** Fortschritts-Übersicht oben auf der Seite; wird nach jeder Änderung neu geladen. */
+  private readonly fortschritt = viewChild(ProgressSummaryComponent);
 
   readonly leistungen = signal<ResultResponse[]>([]);
   /** Modulname je Modulcode für die Anzeige. */
@@ -205,7 +211,10 @@ export class ResultsComponent implements OnInit {
     this.dialogOeffnen({ moduleCode: leistung.moduleCode, bestehend: leistung });
   }
 
-  /** Öffnet den Dialog; kommt beim Schließen ein Ergebnis zurück, wird die Liste neu geladen. */
+  /**
+   * Öffnet den Dialog. Kommt beim Schließen ein Ergebnis zurück (nach PUT oder DELETE auf
+   * /api/results), werden die Liste und der Fortschritt (GET /api/progress) neu geladen.
+   */
   private dialogOeffnen(daten: ResultDialogData): void {
     this.dialog
       .open<ResultDialogComponent, ResultDialogData, ResultDialogErgebnis>(ResultDialogComponent, {
@@ -217,6 +226,7 @@ export class ResultsComponent implements OnInit {
       .subscribe((ergebnis) => {
         if (ergebnis) {
           this.laden();
+          this.fortschritt()?.laden();
         }
       });
   }

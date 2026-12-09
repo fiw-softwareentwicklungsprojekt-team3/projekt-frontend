@@ -128,7 +128,7 @@ describe('ProgressSummaryComponent', () => {
       expect(element().querySelector('mat-progress-bar')).toBeTruthy();
     });
 
-    it('zeigt alle Module und den Modulschnitt für die Abschlussnote (X1, zwei Stellen)', () => {
+    it('zeigt alle Module und den Schnitt für die Abschlussnote im gleichen Format (eine Stelle)', () => {
       erstellen();
       beantworten(fortschritt);
 
@@ -136,9 +136,19 @@ describe('ProgressSummaryComponent', () => {
       const abschluss = element().querySelector('.note-block.abschluss')!;
       expect(alle.querySelector('.note--zahl')?.textContent).toContain('2,3');
       expect(alle.textContent).toContain('Alle Module');
-      expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('2,02');
-      expect(abschluss.textContent).toContain('Modulschnitt für die Abschlussnote');
-      expect(abschluss.textContent).toContain('Gesamtnote nach Bachelorarbeit und Kolloquium');
+      // X1 = 2,02 wird auf eine Stelle abgeschnitten, nicht gerundet.
+      expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('2,0');
+      expect(abschluss.textContent).toContain('Für die Abschlussnote');
+      expect(abschluss.textContent).toContain(
+        'ohne 1. Semester, vor Bachelorarbeit und Kolloquium',
+      );
+    });
+
+    it('schneidet den Schnitt für die Abschlussnote ab statt zu runden', () => {
+      expect(component.abgeschnitten(2.87)).toBe('2,8');
+      expect(component.abgeschnitten(2.3)).toBe('2,3');
+      expect(component.abgeschnitten(1.99)).toBe('1,9');
+      expect(component.abgeschnitten(2.8)).toBe('2,8');
     });
 
     it('zeigt die Gesamtnote, sobald Bachelorarbeit und Kolloquium benotet sind', () => {
@@ -148,7 +158,7 @@ describe('ProgressSummaryComponent', () => {
       const abschluss = element().querySelector('.note-block.abschluss')!;
       expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('1,8');
       expect(abschluss.textContent).toContain('Gesamtnote');
-      expect(abschluss.textContent).not.toContain('Modulschnitt');
+      expect(abschluss.textContent).not.toContain('Für die Abschlussnote');
     });
 
     it('zeigt „noch keine Note“ in normaler Größe, wenn es keinen Schnitt gibt', () => {

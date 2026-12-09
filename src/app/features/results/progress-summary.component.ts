@@ -119,21 +119,19 @@ export interface LpGrenze {
                 @if (f.finalGrade !== null) {
                   <span class="wert note note--zahl">{{ noteText(f.finalGrade) }}</span>
                   <span class="note-art">Gesamtnote</span>
-                  <span class="note-hinweis"
-                    >nach StuPO § 15, mit Bachelorarbeit und Kolloquium</span
-                  >
+                  <span class="note-hinweis">mit Bachelorarbeit und Kolloquium</span>
                 } @else {
                   <span class="wert note" [class.note--zahl]="f.finalGradeAverage !== null">
                     {{
                       f.finalGradeAverage === null
                         ? 'noch keine Note'
-                        : zweiStellen(f.finalGradeAverage)
+                        : abgeschnitten(f.finalGradeAverage)
                     }}
                   </span>
-                  <span class="note-art">Modulschnitt für die Abschlussnote</span>
-                  <span class="note-hinweis">
-                    ohne 1. Semester; Gesamtnote nach Bachelorarbeit und Kolloquium
-                  </span>
+                  <span class="note-art">Für die Abschlussnote</span>
+                  <span class="note-hinweis"
+                    >ohne 1. Semester, vor Bachelorarbeit und Kolloquium</span
+                  >
                 }
               </div>
             </div>
@@ -330,16 +328,23 @@ export interface LpGrenze {
 
       /* Zwei gleich große Schnitte nebeneinander: alle Module und für die Abschlussnote (StuPO § 15). */
       .noten-paar {
-        flex: 1;
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 1rem;
+        margin-top: 0.25rem;
       }
 
+      /* Beide Spalten gleich aufgebaut: Zahl (feste Höhe), Bezeichnung, optionaler Hinweis. */
       .note-block {
         display: flex;
         flex-direction: column;
         gap: 0.125rem;
+      }
+
+      .note-block .note {
+        flex: none;
+        min-height: 2.5rem;
+        align-items: flex-end;
       }
 
       .note-art {
@@ -601,11 +606,13 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Note mit zwei Nachkommastellen, z. B. 2,02. Für den Modulschnitt X1, den die StuPO
-   * (§ 15) erst nach der zweiten Stelle abschneidet.
+   * Note mit einer Nachkommastelle, abgeschnitten statt gerundet, z. B. 2,02 → 2,0 und
+   * 2,87 → 2,8. Für den Modulschnitt X1, damit beide Schnitte im gleichen Format stehen;
+   * gerechnet wird im Backend weiter mit zwei Stellen (StuPO § 15).
    */
-  zweiStellen(note: number): string {
-    return note.toFixed(2).replace('.', ',');
+  abgeschnitten(note: number): string {
+    // Über den Text abschneiden, nicht über Math.floor: 2.3 * 10 ergibt 22.999… und würde 2,2.
+    return note.toFixed(2).slice(0, -1).replace('.', ',');
   }
 
   /** LP-Zeile, z. B. „95 von 180 LP (52,8 %)“. */

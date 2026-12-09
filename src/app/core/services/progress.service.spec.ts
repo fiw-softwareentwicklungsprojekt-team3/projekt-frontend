@@ -23,6 +23,8 @@ describe('ProgressService', () => {
       totalLp: 180,
       progressPercent: 11.1,
       averageGrade: 2.3,
+      finalGradeAverage: null,
+      finalGrade: null,
       bachelorThesisEligible: false,
       bachelorThesisNeedsApproval: false,
       openModules: [

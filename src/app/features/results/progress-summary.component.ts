@@ -106,11 +106,37 @@ export interface LpGrenze {
             </span>
           </div>
 
-          <div class="kennzahl">
+          <div class="kennzahl noten">
             <span class="label">Notendurchschnitt</span>
-            <span class="wert note" [class.note--zahl]="f.averageGrade !== null">
-              {{ f.averageGrade === null ? 'noch keine Note' : noteText(f.averageGrade) }}
-            </span>
+            <div class="noten-paar">
+              <div class="note-block alle">
+                <span class="wert note" [class.note--zahl]="f.averageGrade !== null">
+                  {{ f.averageGrade === null ? 'noch keine Note' : noteText(f.averageGrade) }}
+                </span>
+                <span class="note-art">Alle Module</span>
+              </div>
+              <div class="note-block abschluss">
+                @if (f.finalGrade !== null) {
+                  <span class="wert note note--zahl">{{ noteText(f.finalGrade) }}</span>
+                  <span class="note-art">Gesamtnote</span>
+                  <span class="note-hinweis"
+                    >nach StuPO § 15, mit Bachelorarbeit und Kolloquium</span
+                  >
+                } @else {
+                  <span class="wert note" [class.note--zahl]="f.finalGradeAverage !== null">
+                    {{
+                      f.finalGradeAverage === null
+                        ? 'noch keine Note'
+                        : zweiStellen(f.finalGradeAverage)
+                    }}
+                  </span>
+                  <span class="note-art">Modulschnitt für die Abschlussnote</span>
+                  <span class="note-hinweis">
+                    ohne 1. Semester; Gesamtnote nach Bachelorarbeit und Kolloquium
+                  </span>
+                }
+              </div>
+            </div>
           </div>
 
           @if (bachelorarbeit(); as stufe) {
@@ -296,6 +322,34 @@ export interface LpGrenze {
       .note--zahl {
         font-size: 2.5rem;
         line-height: 1;
+      }
+
+      .kennzahl.noten {
+        flex: 1.5 1 16rem;
+      }
+
+      /* Zwei gleich große Schnitte nebeneinander: alle Module und für die Abschlussnote (StuPO § 15). */
+      .noten-paar {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+      }
+
+      .note-block {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+
+      .note-art {
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+
+      .note-hinweis {
+        font-size: 0.75rem;
+        color: var(--status-offen);
       }
 
       .bachelorarbeit--BESTANDEN,
@@ -544,6 +598,14 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
       );
     }
     return zeilen;
+  }
+
+  /**
+   * Note mit zwei Nachkommastellen, z. B. 2,02. Für den Modulschnitt X1, den die StuPO
+   * (§ 15) erst nach der zweiten Stelle abschneidet.
+   */
+  zweiStellen(note: number): string {
+    return note.toFixed(2).replace('.', ',');
   }
 
   /** LP-Zeile, z. B. „95 von 180 LP (52,8 %)“. */

@@ -70,6 +70,8 @@ describe('ProgressSummaryComponent', () => {
     totalLp: 180,
     progressPercent: 52.8,
     averageGrade: 2.3,
+    finalGradeAverage: 2.02,
+    finalGrade: null,
     bachelorThesisEligible: false,
     bachelorThesisNeedsApproval: false,
     openModules: [frei, auchFrei, gesperrt, bachelorarbeit],
@@ -118,26 +120,72 @@ describe('ProgressSummaryComponent', () => {
       expect(element().querySelector('mat-spinner')).toBeFalsy();
     });
 
-    it('zeigt „X von 180 LP“ mit Balken und den Notenschnitt groß', () => {
+    it('zeigt „X von 180 LP“ mit Balken', () => {
       erstellen();
       beantworten(fortschritt);
 
       expect(text()).toContain('95 von 180 LP (52,8 %)');
       expect(element().querySelector('mat-progress-bar')).toBeTruthy();
-      expect(element().querySelector('.note--zahl')?.textContent).toContain('2,3');
+    });
+
+    it('zeigt alle Module und den Modulschnitt für die Abschlussnote (X1, zwei Stellen)', () => {
+      erstellen();
+      beantworten(fortschritt);
+
+      const alle = element().querySelector('.note-block.alle')!;
+      const abschluss = element().querySelector('.note-block.abschluss')!;
+      expect(alle.querySelector('.note--zahl')?.textContent).toContain('2,3');
+      expect(alle.textContent).toContain('Alle Module');
+      expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('2,02');
+      expect(abschluss.textContent).toContain('Modulschnitt für die Abschlussnote');
+      expect(abschluss.textContent).toContain('Gesamtnote nach Bachelorarbeit und Kolloquium');
+    });
+
+    it('zeigt die Gesamtnote, sobald Bachelorarbeit und Kolloquium benotet sind', () => {
+      erstellen();
+      beantworten({ ...fortschritt, finalGrade: 1.8 });
+
+      const abschluss = element().querySelector('.note-block.abschluss')!;
+      expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('1,8');
+      expect(abschluss.textContent).toContain('Gesamtnote');
+      expect(abschluss.textContent).not.toContain('Modulschnitt');
     });
 
     it('zeigt „noch keine Note“ in normaler Größe, wenn es keinen Schnitt gibt', () => {
       erstellen();
-      beantworten({ ...fortschritt, averageGrade: null });
+      beantworten({
+        ...fortschritt,
+        averageGrade: null,
+        finalGradeAverage: null,
+        finalGrade: null,
+      });
 
-      expect(element().querySelector('.note')?.textContent).toContain('noch keine Note');
-      expect(element().querySelector('.note')?.classList).not.toContain('note--zahl');
+      for (const block of Array.from(element().querySelectorAll('.note-block'))) {
+        expect(block.querySelector('.note')?.textContent).toContain('noch keine Note');
+        expect(block.querySelector('.note')?.classList).not.toContain('note--zahl');
+      }
+    });
+
+    it('zeigt nur für die Abschlussnote „noch keine Note“, solange nur 1. Semester benotet ist', () => {
+      erstellen();
+      beantworten({ ...fortschritt, finalGradeAverage: null });
+
+      expect(element().querySelector('.note-block.alle .note--zahl')?.textContent).toContain('2,3');
+      expect(element().querySelector('.note-block.abschluss .note')?.textContent).toContain(
+        'noch keine Note',
+      );
     });
 
     it('zeigt ohne Leistungen 0 von 180 LP (der Hinweis steht in der Liste darunter)', () => {
       erstellen();
-      beantworten({ ...fortschritt, earnedLp: 0, progressPercent: 0, averageGrade: null });
+      beantworten({
+        ...fortschritt,
+        earnedLp: 0,
+        progressPercent: 0,
+        averageGrade: null,
+        finalGradeAverage: null,
+        finalGrade: null,
+      });
 
       expect(text()).toContain('0 von 180 LP (0 %)');
       expect(text()).not.toContain('Du hast noch keine Leistungen eingetragen');

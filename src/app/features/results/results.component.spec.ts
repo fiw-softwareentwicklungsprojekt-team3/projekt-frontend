@@ -46,6 +46,8 @@ describe('ResultsComponent', () => {
     totalLp: 180,
     progressPercent: Math.round((earnedLp / 180) * 1000) / 10,
     averageGrade: null,
+    finalGradeAverage: null,
+    finalGrade: null,
     bachelorThesisEligible: false,
     bachelorThesisNeedsApproval: false,
     openModules: [],

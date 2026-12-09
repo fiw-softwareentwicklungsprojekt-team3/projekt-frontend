@@ -1,6 +1,5 @@
 import { ResultResponse } from '../../core/services/result.service';
 import {
-  ANZAHL_SEMESTER_AUSWAHL,
   noteFuer,
   noteText,
   semesterAuswahl,
@@ -56,15 +55,47 @@ describe('Regeln des Leistungsformulars', () => {
     expect(versuchAuswahl({ ...nichtBestanden, attempts: 3 })).toEqual([3, 4]);
   });
 
-  it('sollte die Semester ab dem Startsemester anbieten', () => {
-    const liste = semesterAuswahl('WS 2026', null);
-    expect(liste).toHaveLength(ANZAHL_SEMESTER_AUSWAHL);
-    expect(liste.slice(0, 3)).toEqual(['WS 2026', 'SS 2027', 'WS 2027']);
+  /** 9. Dezember 2026: aktuelles Semester ist WS 2026 (E18). */
+  const heute = new Date(2026, 11, 9);
+
+  it('sollte die Semester vom Startsemester bis zum aktuellen anbieten, keine in der Zukunft', () => {
+    expect(semesterAuswahl('WS 2024', null, 'BEIDE', heute)).toEqual([
+      'WS 2024',
+      'SS 2025',
+      'WS 2025',
+      'SS 2026',
+      'WS 2026',
+    ]);
+    expect(semesterAuswahl('WS 2026', null, 'BEIDE', heute)).toEqual(['WS 2026']);
+  });
+
+  it('sollte mit der Zeit wachsen: ab 1. April 2027 kommt SS 2027 dazu', () => {
+    expect(semesterAuswahl('WS 2026', null, 'BEIDE', new Date(2027, 2, 31))).toEqual(['WS 2026']);
+    expect(semesterAuswahl('WS 2026', null, 'BEIDE', new Date(2027, 3, 1))).toEqual([
+      'WS 2026',
+      'SS 2027',
+    ]);
+  });
+
+  it('sollte ohne feste Anzahl bis zum Startsemester zurückgehen (Teilzeit)', () => {
+    const liste = semesterAuswahl('WS 2016', null, 'BEIDE', heute);
+    expect(liste).toHaveLength(21);
+    expect(liste[0]).toBe('WS 2016');
+    expect(liste.at(-1)).toBe('WS 2026');
+  });
+
+  it('sollte bei Startsemester in der Zukunft nichts anbieten (E31)', () => {
+    expect(semesterAuswahl('WS 2027', null, 'BEIDE', heute)).toEqual([]);
+  });
+
+  it('sollte nur Semester im Turnus des Moduls anbieten (wie E32 im Plan)', () => {
+    expect(semesterAuswahl('WS 2024', null, 'WS', heute)).toEqual(['WS 2024', 'WS 2025', 'WS 2026']);
+    expect(semesterAuswahl('WS 2024', null, 'SS', heute)).toEqual(['SS 2025', 'SS 2026']);
   });
 
   it('sollte das Semester einer bestehenden Leistung außerhalb der Auswahl anhängen', () => {
-    const liste = semesterAuswahl('WS 2026', 'SS 2099');
-    expect(liste.at(-1)).toBe('SS 2099');
+    expect(semesterAuswahl('WS 2026', 'SS 2027', 'BEIDE', heute)).toEqual(['WS 2026', 'SS 2027']);
+    expect(semesterAuswahl('WS 2024', 'SS 2025', 'WS', heute)).toContain('SS 2025');
   });
 
   it('sollte ohne Startsemester nur das bestehende Semester anbieten', () => {

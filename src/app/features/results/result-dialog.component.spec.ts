@@ -2,10 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { AuthService } from '../../core/services/auth.service';
 import { ModuleDetailDto } from '../../core/services/module.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent, ResultDialogData } from './result-dialog.component';
+import { aktuellesSemester, formatSemester } from '../../core/semester/semester';
 
 /**
  * Tests für den Leistungsdialog (US-57): Formularlogik je Status und Modul,
@@ -54,6 +57,7 @@ describe('ResultDialogComponent', () => {
     daten: ResultDialogData,
     detail?: ModuleDetailDto,
     startSemester: string | null = 'WS 2026',
+    module: { code: string; name: string }[] = [{ code: 'B11', name: 'Programmierung 1' }],
   ): void {
     TestBed.configureTestingModule({
       imports: [ResultDialogComponent],
@@ -79,7 +83,7 @@ describe('ResultDialogComponent', () => {
     if (detail) {
       httpMock.expectOne(`/api/modules/${detail.code}`).flush(detail);
     } else {
-      httpMock.expectOne('/api/modules').flush([{ code: 'B11', name: 'Programmierung 1' }]);
+      httpMock.expectOne('/api/modules').flush(module);
     }
     fixture.detectChanges();
   }
@@ -108,10 +112,33 @@ describe('ResultDialogComponent', () => {
     expect(component.semester()).toBe('WS 2026');
   });
 
-  it('sollte Semester ab dem Startsemester anbieten', () => {
-    erzeugen({ moduleCode: 'B11', bestehend: null }, detailFuer('B11'));
+  it('sollte Semester vom Startsemester bis zum aktuellen anbieten, keine in der Zukunft', () => {
+    erzeugen({ moduleCode: 'B11', bestehend: null }, detailFuer('B11'), 'WS 2024');
 
-    expect(component.semesterListe()[0]).toBe('WS 2026');
+    const liste = component.semesterListe();
+    expect(liste[0]).toBe('WS 2024');
+    // Die Liste endet beim aktuellen Semester (hängt vom Datum ab, siehe result-regeln.spec).
+    expect(liste.at(-1)).toBe(formatSemester(aktuellesSemester()));
+  });
+
+  it('sollte nur Semester im Turnus des Moduls anbieten', () => {
+    erzeugen({ moduleCode: 'B21', bestehend: null }, detailFuer('B21', { term: 'SS' }), 'WS 2024');
+
+    const liste = component.semesterListe();
+    expect(liste[0]).toBe('SS 2025');
+    expect(liste.every((s) => s.startsWith('SS'))).toBe(true);
+  });
+
+  it('sollte beim Modulwechsel ein Semester im falschen Turnus zurücksetzen', () => {
+    erzeugen({ moduleCode: null, bestehend: null }, undefined, 'WS 2024');
+    component.moduleGewaehlt('B11');
+    httpMock.expectOne('/api/modules/B11').flush(detailFuer('B11', { term: 'WS' }));
+    component.semester.set('WS 2024');
+
+    component.moduleGewaehlt('B21');
+    httpMock.expectOne('/api/modules/B21').flush(detailFuer('B21', { term: 'SS' }));
+
+    expect(component.semester()).toBe('');
   });
 
   it('sollte die Note nur bei BESTANDEN wählbar machen, bei NICHT_BESTANDEN fest 5,0 und sonst keine', () => {
@@ -299,6 +326,56 @@ describe('ResultDialogComponent', () => {
     component.moduleGewaehlt('B11');
     httpMock.expectOne('/api/modules/B11').flush(detailFuer('B11'));
     expect(component.detail()?.code).toBe('B11');
+  });
+
+  it('sollte Module mit bestehender Leistung in der Modulauswahl sperren und kennzeichnen', async () => {
+    erzeugen({ moduleCode: null, bestehend: null, eingetragen: ['B11'] }, undefined, 'WS 2026', [
+      { code: 'B11', name: 'Programmierung 1' },
+      { code: 'B12', name: 'Rechnerarchitektur/Betriebssysteme' },
+    ]);
+
+    fixture.debugElement.query(By.directive(MatSelect)).componentInstance.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const optionen = Array.from(document.querySelectorAll<HTMLElement>('mat-option'));
+    const b11 = optionen.find((o) => o.textContent?.includes('B11'))!;
+    const b12 = optionen.find((o) => o.textContent?.includes('B12'))!;
+    expect(b11.getAttribute('aria-disabled')).toBe('true');
+    expect(b11.textContent).toContain('bereits eingetragen');
+    expect(b12.getAttribute('aria-disabled')).toBe('false');
+    expect(b12.textContent).not.toContain('bereits eingetragen');
+  });
+
+  it('sollte „Belegt“ nicht als Status anbieten', async () => {
+    erzeugen({ moduleCode: 'B11', bestehend: null }, detailFuer('B11'));
+
+    const statusAuswahl = fixture.debugElement
+      .queryAll(By.directive(MatSelect))
+      .find((s) => s.componentInstance.value === 'BESTANDEN')!;
+    statusAuswahl.componentInstance.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const optionen = Array.from(document.querySelectorAll('mat-option')).map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(optionen).toEqual(['Bestanden', 'Nicht bestanden']);
+  });
+
+  it('sollte eine alte belegte Leistung beim Bearbeiten als „Bestanden“ starten', () => {
+    const altBelegt: ResultResponse = {
+      moduleCode: 'B11',
+      status: 'BELEGT',
+      semester: 'WS 2026',
+      grade: null,
+      attempts: 1,
+      offerCode: null,
+      courseCode: null,
+      courseTitle: null,
+    };
+    erzeugen({ moduleCode: 'B11', bestehend: altBelegt }, detailFuer('B11'));
+
+    expect(component.status()).toBe('BESTANDEN');
   });
 
   it('sollte beim Abbrechen ohne Ergebnis schließen', () => {

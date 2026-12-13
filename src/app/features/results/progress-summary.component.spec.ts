@@ -128,7 +128,7 @@ describe('ProgressSummaryComponent', () => {
       expect(element().querySelector('mat-progress-bar')).toBeTruthy();
     });
 
-    it('zeigt alle Module und den Schnitt für die Abschlussnote im gleichen Format (eine Stelle)', () => {
+    it('zeigt alle Module und den Schnitt für die Abschlussnote (X1 mit zwei Stellen)', () => {
       erstellen();
       beantworten(fortschritt);
 
@@ -136,19 +136,19 @@ describe('ProgressSummaryComponent', () => {
       const abschluss = element().querySelector('.note-block.abschluss')!;
       expect(alle.querySelector('.note--zahl')?.textContent).toContain('2,3');
       expect(alle.textContent).toContain('Alle Module');
-      // X1 = 2,02 wird auf eine Stelle abgeschnitten, nicht gerundet.
-      expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('2,0');
+      // X1 = 2,02 steht mit zwei Nachkommastellen (StuPO § 15).
+      expect(abschluss.querySelector('.note--zahl')?.textContent?.trim()).toBe('2,02');
       expect(abschluss.textContent).toContain('Für die Abschlussnote');
       expect(abschluss.textContent).toContain(
         'ohne 1. Semester, vor Bachelorarbeit und Kolloquium',
       );
     });
 
-    it('schneidet den Schnitt für die Abschlussnote ab statt zu runden', () => {
-      expect(component.abgeschnitten(2.87)).toBe('2,8');
-      expect(component.abgeschnitten(2.3)).toBe('2,3');
-      expect(component.abgeschnitten(1.99)).toBe('1,9');
-      expect(component.abgeschnitten(2.8)).toBe('2,8');
+    it('zeigt den Schnitt für die Abschlussnote mit zwei Nachkommastellen', () => {
+      expect(component.modulschnittText(2.02)).toBe('2,02');
+      expect(component.modulschnittText(2.87)).toBe('2,87');
+      expect(component.modulschnittText(1.99)).toBe('1,99');
+      expect(component.modulschnittText(2.3)).toBe('2,30');
     });
 
     it('zeigt die Gesamtnote, sobald Bachelorarbeit und Kolloquium benotet sind', () => {

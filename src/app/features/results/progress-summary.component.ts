@@ -125,7 +125,7 @@ export interface LpGrenze {
                     {{
                       f.finalGradeAverage === null
                         ? 'noch keine Note'
-                        : abgeschnitten(f.finalGradeAverage)
+                        : modulschnittText(f.finalGradeAverage)
                     }}
                   </span>
                   <span class="note-art">Für die Abschlussnote</span>
@@ -606,13 +606,11 @@ export class ProgressSummaryComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Note mit einer Nachkommastelle, abgeschnitten statt gerundet, z. B. 2,02 → 2,0 und
-   * 2,87 → 2,8. Für den Modulschnitt X1, damit beide Schnitte im gleichen Format stehen;
-   * gerechnet wird im Backend weiter mit zwei Stellen (StuPO § 15).
+   * Modulschnitt X1 mit zwei Nachkommastellen, z. B. 2,02 (StuPO § 15 Abs. 2). Das Backend
+   * schneidet schon nach zwei Stellen ab, hier wird nur formatiert, nicht gerundet.
    */
-  abgeschnitten(note: number): string {
-    // Über den Text abschneiden, nicht über Math.floor: 2.3 * 10 ergibt 22.999… und würde 2,2.
-    return note.toFixed(2).slice(0, -1).replace('.', ',');
+  modulschnittText(note: number): string {
+    return note.toFixed(2).replace('.', ',');
   }
 
   /** LP-Zeile, z. B. „95 von 180 LP (52,8 %)“. */

@@ -28,6 +28,17 @@ export interface ResultRequest {
   courseTitle: string | null;
 }
 
+/** Eingabe für einen einzelnen Eintrag im Batch-Import (POST /api/results/import). */
+export interface ImportResultEntryRequest extends ResultRequest {
+  moduleCode: string;
+}
+
+/** Eingabe für POST /api/results/import (US-86). */
+export interface ImportResultsRequest {
+  dryRun: boolean;
+  results: ImportResultEntryRequest[];
+}
+
 /**
  * Zugriff auf die eigenen Leistungen (/api/results): Lesen, Speichern (PUT) und Löschen (DELETE).
  * Die Plan-Seite nutzt die Liste, um bestandene Module zu markieren; der Leistungsdialog speichert und löscht.
@@ -51,7 +62,7 @@ export class ResultService {
     return this.http.delete<void>(`/api/results/${encodeURIComponent(moduleCode)}`);
   }
   /** Importiert Leistungen via POST /api/results/import (US-86). */
-  importResults(request: { dryRun: boolean; results: ResultRequest[] }): Observable<any> {
-    return this.http.post<any>('/api/results/import', request);
+  importResults(request: ImportResultsRequest): Observable<unknown> {
+    return this.http.post<unknown>('/api/results/import', request);
   }
 }

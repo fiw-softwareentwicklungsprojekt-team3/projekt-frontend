@@ -6,6 +6,7 @@ import { fehlermeldung } from '../../core/http/fehlermeldung';
 import { ModuleDto, ModuleService } from '../../core/services/module.service';
 import { ResultResponse, ResultService } from '../../core/services/result.service';
 import { ProgressSummaryComponent } from './progress-summary.component';
+import { LsfImportDialogComponent } from './lsf-import-dialog.component';
 import {
   ResultDialogComponent,
   ResultDialogData,
@@ -30,13 +31,15 @@ import {
     <section class="page-container">
       <header class="page-header">
         <h1>Meine Leistungen</h1>
-        <button mat-flat-button type="button" class="eintragen" (click)="eintragen()">
-          Leistung eintragen
-        </button>
+        <div class="header-actions">
+          <button mat-stroked-button type="button" class="import" (click)="lsfPdfImportOeffnen()">
+            LSF-PDF importieren
+          </button>
+          <button mat-flat-button type="button" class="eintragen" (click)="eintragen()">
+            Leistung eintragen
+          </button>
+        </div>
       </header>
-        <button mat-flat-button type="button" class="import" (click)="lsfPdfImportOeffnen()">
-          LSF-PDF importieren
-        </button>
 
       <app-progress-summary [ohneLeistungen]="!laedt() && !fehler() && leistungen().length === 0" />
 
@@ -92,6 +95,12 @@ import {
         justify-content: space-between;
         gap: 1rem;
         margin-bottom: 1rem;
+      }
+
+      .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
       }
 
       h1 {
@@ -218,6 +227,7 @@ export class ResultsComponent implements OnInit {
     dialogRef.afterClosed().subscribe((result) => {
       if (result === 'gespeichert') {
         this.laden();
+        this.fortschritt()?.laden();
       }
     });
   }

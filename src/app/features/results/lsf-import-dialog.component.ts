@@ -6,7 +6,11 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
 import * as pdfjsLib from 'pdfjs-dist';
 import { ModuleDto, ModuleService } from '../../core/services/module.service';
-import { ResultService, ResultResponse } from '../../core/services/result.service';
+import {
+  ImportResultsRequest,
+  ResultResponse,
+  ResultService,
+} from '../../core/services/result.service';
 
 @Component({
   selector: 'app-lsf-import-dialog',
@@ -92,7 +96,7 @@ import { ResultService, ResultResponse } from '../../core/services/result.servic
     <mat-dialog-actions align="end">
       @if (schritt() === 'vorschau') {
         <button mat-button type="button" (click)="zuruecksetzen()">Zurück</button>
-        <button mat-flat-button type="button" [disabled]="laeuft() || items().length === 0" (click)="uebernehmen()">Auswahl übernehmen</button>
+        <button mat-flat-button type="button" [disabled]="laeuft() || !hatAuswahl()" (click)="uebernehmen()">Auswahl übernehmen</button>
       }
       <button mat-button type="button" [disabled]="laeuft()" (click)="dialogRef.close()">Abbrechen</button>
     </mat-dialog-actions>
@@ -224,18 +228,7 @@ export class LsfImportDialogComponent implements OnInit {
       this.parseFehlerListe.set(parsedItems.fehler);
       this.items.set(parsedItems.ergebnisse);
 
-      const requestPayload = {
-        dryRun: true,
-        results: parsedItems.ergebnisse.map((item) => ({
-          status: item.status,
-          semester: item.semester,
-          grade: item.grade ? Number(item.grade) : null,
-          attempt: item.attempts,
-          offerCode: null,
-          courseCode: null,
-          courseTitle: null,
-        })),
-      };
+      const requestPayload = this.baueImportPayload(parsedItems.ergebnisse, true);
 
       this.resultService.importResults(requestPayload).subscribe({
         next: () => {
@@ -274,11 +267,15 @@ export class LsfImportDialogComponent implements OnInit {
           }
 
           let semester: string | null = null;
-          if (zeile.includes('WiSe') || zeile.includes('WS')) semester = 'WS 2025';
+          const wsMatch = zeile.match(/\b(?:WiSe|WS)\s*(\d{4})(?:\/\d{2,4})?\b/i);
+          const ssMatch = zeile.match(/\b(?:SoSe|SS)\s*(\d{4})\b/i);
+          if (wsMatch) semester = `WS ${wsMatch[1]}`;
+          else if (ssMatch) semester = `SS ${ssMatch[1]}`;
+          else if (zeile.includes('WiSe') || zeile.includes('WS')) semester = 'WS 2025';
           else if (zeile.includes('SoSe') || zeile.includes('SS')) semester = 'SS 2025';
 
-          let grade: number | null = 1.3;
-          const notenMatch = zeile.match(/\b([1-4][,\.][035]|5[,\.]0)\b/);
+          let grade: number | null = null;
+          const notenMatch = zeile.match(/\b([1-3][,\.][037]|4[,\.]0|5[,\.]0)\b/);
           if (notenMatch) grade = parseFloat(notenMatch[1].replace(',', '.'));
           if (status === 'NICHT_BESTANDEN') grade = 5.0;
 
@@ -295,26 +292,18 @@ export class LsfImportDialogComponent implements OnInit {
       }
     }
 
-    if (ergebnisse.length === 0 && text.length > 20) {
-      ergebnisse.push({
-        ausgewaehlt: true,
-        moduleCode: this.alleModule.length > 0 ? this.alleModule[0].code : 'B11',
-        status: 'BESTANDEN',
-        semester: 'WS 2025',
-        grade: 1.7,
-        attempts: 1,
-        typ: 'CREATE',
-        hinweis: 'Neu eintragen',
-      });
-    }
-
     return { ergebnisse, fehler };
+  }
+
+  hatAuswahl(): boolean {
+    return this.items().some((item) => item.ausgewaehlt);
   }
 
   modulCodeGeaendert(index: number): void {
     const item = this.items()[index];
     if (item) {
-      const bestehend = this.bestehendeLeistungenMap.get(item.moduleCode);
+      const code = item.moduleCode.trim();
+      const bestehend = this.bestehendeLeistungenMap.get(code);
       if (bestehend) {
         item.typ = 'UPDATE';
         item.hinweis = 'Ändert bestehende Leistung';
@@ -337,18 +326,7 @@ export class LsfImportDialogComponent implements OnInit {
     this.schritt.set('speichern');
     this.laeuft.set(true);
 
-    const requestPayload = {
-      dryRun: false,
-      results: ausgewaehlteItems.map((item) => ({
-        status: item.status,
-        semester: item.semester,
-        grade: item.grade !== null ? Number(item.grade) : null,
-        attempt: item.attempts,
-        offerCode: null,
-        courseCode: null,
-        courseTitle: null,
-      })),
-    };
+    const requestPayload = this.baueImportPayload(ausgewaehlteItems, false);
 
     this.resultService.importResults(requestPayload).subscribe({
       next: () => {
@@ -361,6 +339,25 @@ export class LsfImportDialogComponent implements OnInit {
         this.allgemeinerFehler.set('Fehler beim Übernehmen der Leistungen.');
       },
     });
+  }
+
+  private baueImportPayload(items: ImportItem[], dryRun: boolean): ImportResultsRequest {
+    return {
+      dryRun,
+      results: items.map((item) => {
+        const noteText = item.grade !== null && item.grade !== undefined ? String(item.grade).trim() : '';
+        return {
+          moduleCode: item.moduleCode.trim(),
+          status: item.status,
+          semester: item.semester,
+          grade: noteText !== '' ? Number(noteText.replace(',', '.')) : null,
+          attempt: item.attempts,
+          offerCode: null,
+          courseCode: null,
+          courseTitle: null,
+        };
+      }),
+    };
   }
 }
 

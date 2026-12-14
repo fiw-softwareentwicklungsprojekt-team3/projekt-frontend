@@ -34,6 +34,9 @@ import {
           Leistung eintragen
         </button>
       </header>
+        <button mat-flat-button type="button" class="import" (click)="lsfPdfImportOeffnen()">
+          LSF-PDF importieren
+        </button>
 
       <app-progress-summary [ohneLeistungen]="!laedt() && !fehler() && leistungen().length === 0" />
 
@@ -204,6 +207,19 @@ export class ResultsComponent implements OnInit {
   /** Öffnet den Dialog leer, mit Modulauswahl. */
   eintragen(): void {
     this.dialogOeffnen({ moduleCode: null, bestehend: null });
+  }
+  /** Öffnet den LSF-PDF Import-Dialog (US-86). */
+  lsfPdfImportOeffnen(): void {
+    // Öffnet den LSF-PDF Import Dialog
+    const dialogRef = this.dialog.open(LsfImportDialogComponent, {
+      width: '700px',
+      maxWidth: '95vw',
+    });
+    dialogRef.afterClosed().subscribe((result) => {
+      if (result === 'gespeichert') {
+        this.laden();
+      }
+    });
   }
 
   /** Öffnet den Dialog mit den Werten der bestehenden Leistung. */

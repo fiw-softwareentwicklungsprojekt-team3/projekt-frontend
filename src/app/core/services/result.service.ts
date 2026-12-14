@@ -50,4 +50,8 @@ export class ResultService {
   deleteResult(moduleCode: string): Observable<void> {
     return this.http.delete<void>(`/api/results/${encodeURIComponent(moduleCode)}`);
   }
+  /** Importiert Leistungen via POST /api/results/import (US-86). */
+  importResults(request: { dryRun: boolean; results: ResultRequest[] }): Observable<any> {
+    return this.http.post<any>('/api/results/import', request);
+  }
 }

@@ -348,7 +348,9 @@ export class ProfileComponent implements OnInit {
         this.semesterOptions = mehereWintersemester(antwort.startSemester);
         this.gewaehlteSemester =
           antwort.startSemester ?? this.semesterOptions.at(-1) ?? '';
-        this.setzeLpGrenze(antwort.maxLpPerSemester ?? null);
+        this.setzeLpGrenze(
+          antwort.maxLpPerSemesterCustom ? antwort.maxLpPerSemester : null,
+        );
         this.lpGrenzeLaedt.set(false);
       },
       error: () => {

@@ -32,7 +32,10 @@ describe('ProfileComponent', () => {
     httpMock.verify();
   });
 
-  function profilLaden(maxLpPerSemester: number | null = null): void {
+  function profilLaden(
+    maxLpPerSemester = 30,
+    maxLpPerSemesterCustom = false,
+  ): void {
     const req = httpMock.expectOne({ method: 'GET', url: '/api/me' });
     req.flush({
       id: 1,
@@ -40,6 +43,7 @@ describe('ProfileComponent', () => {
       role: authService.aktuelleRolle() ?? 'STUDIERENDE',
       startSemester: authService.startSemester(),
       maxLpPerSemester,
+      maxLpPerSemesterCustom,
     });
     fixture.detectChanges();
   }
@@ -100,7 +104,8 @@ describe('ProfileComponent', () => {
       email: 's12345@student.htw-berlin.de',
       role: 'STUDIERENDE',
       startSemester: 'WS 2025',
-      maxLpPerSemester: null,
+      maxLpPerSemester: 30,
+      maxLpPerSemesterCustom: false,
     });
     fixture.detectChanges();
 
@@ -191,7 +196,7 @@ describe('ProfileComponent', () => {
 
     fixture = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();
-    profilLaden(22);
+    profilLaden(22, true);
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -201,12 +206,12 @@ describe('ProfileComponent', () => {
     expect(authService.maxLpPerSemester()).toBe(22);
   });
 
-  it('zeigt den Standardwert aus GET /api/me an', async () => {
+  it('zeigt den Standardwert aus GET /api/me an, wenn 30 LP nicht individuell gesetzt sind', async () => {
     authService.aktuelleRolle.set('STUDIERENDE');
 
     fixture = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();
-    profilLaden(null);
+    profilLaden(30, false);
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -272,6 +277,7 @@ describe('ProfileComponent', () => {
       role: 'STUDIERENDE',
       startSemester: 'WS 2024',
       maxLpPerSemester: 24,
+      maxLpPerSemesterCustom: true,
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Deine eigene Grenze: 24 LP.');
@@ -284,7 +290,8 @@ describe('ProfileComponent', () => {
       email: 's12345@student.htw-berlin.de',
       role: 'STUDIERENDE',
       startSemester: 'WS 2024',
-      maxLpPerSemester: null,
+      maxLpPerSemester: 30,
+      maxLpPerSemesterCustom: false,
     });
     fixture.detectChanges();
 

@@ -344,11 +344,14 @@ export class ProfileComponent implements OnInit {
         this.authService.aktuelleRolle.set(antwort.role);
         this.authService.email.set(antwort.email);
         this.authService.startSemester.set(antwort.startSemester ?? null);
-        this.authService.maxLpPerSemester.set(antwort.maxLpPerSemester ?? null);
+        const eigeneLpGrenze = antwort.maxLpPerSemesterCustom
+          ? antwort.maxLpPerSemester
+          : null;
+        this.authService.maxLpPerSemester.set(eigeneLpGrenze);
         this.semesterOptions = mehereWintersemester(antwort.startSemester);
         this.gewaehlteSemester =
           antwort.startSemester ?? this.semesterOptions.at(-1) ?? '';
-        this.setzeLpGrenze(antwort.maxLpPerSemester ?? null);
+        this.setzeLpGrenze(eigeneLpGrenze);
         this.lpGrenzeLaedt.set(false);
       },
       error: () => {
@@ -410,8 +413,11 @@ export class ProfileComponent implements OnInit {
 
     this.profileService.updateMe({ maxLpPerSemester: grenze }).subscribe({
       next: (antwort) => {
-        this.authService.maxLpPerSemester.set(antwort.maxLpPerSemester ?? null);
-        this.setzeLpGrenze(antwort.maxLpPerSemester ?? null);
+        const eigeneLpGrenze = antwort.maxLpPerSemesterCustom
+          ? antwort.maxLpPerSemester
+          : null;
+        this.authService.maxLpPerSemester.set(eigeneLpGrenze);
+        this.setzeLpGrenze(eigeneLpGrenze);
         this.laedt.set(false);
         this.snackBar.open('LP-Grenze erfolgreich gespeichert!', 'OK', { duration: 4000 });
       },

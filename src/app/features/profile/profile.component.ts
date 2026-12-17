@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
-import { FormsModule, NgForm } from '@angular/forms';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -11,6 +11,8 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileService } from '../../core/services/profile.service';
 import { ApiFehler } from '../../core/services/registration.service';
+
+const STANDARD_LP_GRENZE = 30;
 
 /** Liefert die letzten Wintersemester, z. B. ["WS 2021", ..., "WS 2026"]. */
 function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new Date()): string[] {
@@ -24,7 +26,7 @@ function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new 
 
 /**
  * Profilseite: Zeigt E-Mail und Rolle der angemeldeten Person.
- * Studierende können ihr Startsemester über PUT /api/me ändern.
+ * Studierende können Startsemester und persönliche LP-Grenze über PUT /api/me ändern.
  */
 @Component({
   selector: 'app-profile',
@@ -107,6 +109,67 @@ function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new 
                 {{ laedt() ? 'Wird gespeichert …' : 'Startsemester speichern' }}
               </button>
             </form>
+
+            <section class="lp-grenze-section" aria-labelledby="lp-grenze-titel">
+              <h2 id="lp-grenze-titel">LP-Grenze pro Semester</h2>
+              @if (lpGrenzeLaedt()) {
+                <p role="status">Profileinstellung wird geladen …</p>
+              } @else if (profilFehler()) {
+                <p class="allgemeiner-fehler" role="alert">{{ profilFehler() }}</p>
+              } @else {
+                <p class="lp-grenze-status" aria-live="polite">
+                  @if (eigeneLpGrenze() === null) {
+                    Es gilt der Standard von {{ standardLpGrenze }} LP.
+                  } @else {
+                    Deine eigene Grenze: {{ eigeneLpGrenze() }} LP.
+                  }
+                </p>
+
+                <form class="lp-grenze-form" (submit)="$event.preventDefault()">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="semester-field">
+                    <mat-label>Maximale LP pro Semester</mat-label>
+                    <input
+                      matInput
+                      type="number"
+                      name="maxLpPerSemester"
+                      [(ngModel)]="gewaehlteLpGrenze"
+                      #lpGrenze="ngModel"
+                      min="15"
+                      max="35"
+                      step="1"
+                      required
+                      (ngModelChange)="lpGrenzeFehler.set('')"
+                    />
+                    <mat-hint>Gib einen Wert zwischen 15 und 35 LP ein.</mat-hint>
+                  </mat-form-field>
+
+                  @if (lpGrenzeFehler()) {
+                    <p class="field-error" role="alert">{{ lpGrenzeFehler() }}</p>
+                  }
+
+                  <div class="lp-grenze-aktionen">
+                    <button
+                      mat-flat-button
+                      type="button"
+                      class="speichern-btn"
+                      [disabled]="laedt() || lpGrenze.invalid"
+                      (click)="lpGrenzeSpeichern()"
+                    >
+                      <mat-icon>save</mat-icon>
+                      {{ laedt() ? 'Wird gespeichert …' : 'LP-Grenze speichern' }}
+                    </button>
+                    <button
+                      mat-button
+                      type="button"
+                      [disabled]="laedt()"
+                      (click)="standardGrenzeVerwenden()"
+                    >
+                      Standard verwenden
+                    </button>
+                  </div>
+                </form>
+              }
+            </section>
           }
         </mat-card-content>
       </mat-card>
@@ -190,6 +253,35 @@ function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new 
       width: 100%;
     }
 
+    .lp-grenze-section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-top: 0.5rem;
+    }
+
+    .lp-grenze-section h2 {
+      margin: 0;
+      font-size: 1.125rem;
+    }
+
+    .lp-grenze-status {
+      margin: 0;
+    }
+
+    .lp-grenze-form {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .lp-grenze-aktionen {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
     .speichern-btn {
       align-self: flex-start;
       background-color: var(--htw-green, var(--mat-sys-primary)) !important;
@@ -228,17 +320,43 @@ function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new 
     }
   `],
 })
-export class ProfileComponent {
+export class ProfileComponent implements OnInit {
   protected readonly authService = inject(AuthService);
   private readonly profileService = inject(ProfileService);
   private readonly snackBar = inject(MatSnackBar);
 
-  protected readonly semesterOptions = mehereWintersemester(this.authService.startSemester());
+  protected readonly standardLpGrenze = STANDARD_LP_GRENZE;
+  protected semesterOptions = mehereWintersemester(this.authService.startSemester());
   protected gewaehlteSemester = this.authService.startSemester() ?? this.semesterOptions.at(-1) ?? '';
+  protected gewaehlteLpGrenze = this.authService.maxLpPerSemester() ?? STANDARD_LP_GRENZE;
 
   protected readonly laedt = signal(false);
+  protected readonly lpGrenzeLaedt = signal(true);
+  protected readonly eigeneLpGrenze = signal<number | null>(null);
   protected readonly startsemesterFehler = signal('');
+  protected readonly lpGrenzeFehler = signal('');
   protected readonly allgemeinerFehler = signal('');
+  protected readonly profilFehler = signal('');
+
+  ngOnInit(): void {
+    this.profileService.getMe().subscribe({
+      next: (antwort) => {
+        this.authService.aktuelleRolle.set(antwort.role);
+        this.authService.email.set(antwort.email);
+        this.authService.startSemester.set(antwort.startSemester ?? null);
+        this.authService.maxLpPerSemester.set(antwort.maxLpPerSemester ?? null);
+        this.semesterOptions = mehereWintersemester(antwort.startSemester);
+        this.gewaehlteSemester =
+          antwort.startSemester ?? this.semesterOptions.at(-1) ?? '';
+        this.setzeLpGrenze(antwort.maxLpPerSemester ?? null);
+        this.lpGrenzeLaedt.set(false);
+      },
+      error: () => {
+        this.lpGrenzeLaedt.set(false);
+        this.profilFehler.set('Deine Profileinstellungen konnten nicht geladen werden.');
+      },
+    });
+  }
 
   /** Liefert den angezeigten Namen der Rolle. */
   protected rolleLabel(): string {
@@ -263,18 +381,63 @@ export class ProfileComponent {
       },
       error: (fehler: HttpErrorResponse) => {
         this.laedt.set(false);
-        this.fehlerZuordnen(fehler);
+        this.fehlerZuordnen(fehler, 'startSemester');
       },
     });
   }
 
-  private fehlerZuordnen(fehler: HttpErrorResponse): void {
+  protected lpGrenzeSpeichern(): void {
+    if (
+      !Number.isInteger(this.gewaehlteLpGrenze) ||
+      this.gewaehlteLpGrenze < 15 ||
+      this.gewaehlteLpGrenze > 35
+    ) {
+      this.lpGrenzeFehler.set('Gib eine ganze Zahl zwischen 15 und 35 LP ein.');
+      return;
+    }
+    this.lpGrenzeAendern(this.gewaehlteLpGrenze);
+  }
+
+  protected standardGrenzeVerwenden(): void {
+    this.lpGrenzeAendern(null);
+  }
+
+  private lpGrenzeAendern(grenze: number | null): void {
+    this.laedt.set(true);
+    this.lpGrenzeFehler.set('');
+    this.allgemeinerFehler.set('');
+    this.profilFehler.set('');
+
+    this.profileService.updateMe({ maxLpPerSemester: grenze }).subscribe({
+      next: (antwort) => {
+        this.authService.maxLpPerSemester.set(antwort.maxLpPerSemester ?? null);
+        this.setzeLpGrenze(antwort.maxLpPerSemester ?? null);
+        this.laedt.set(false);
+        this.snackBar.open('LP-Grenze erfolgreich gespeichert!', 'OK', { duration: 4000 });
+      },
+      error: (fehler: HttpErrorResponse) => {
+        this.laedt.set(false);
+        this.fehlerZuordnen(fehler, 'maxLpPerSemester');
+      },
+    });
+  }
+
+  private setzeLpGrenze(grenze: number | null): void {
+    this.eigeneLpGrenze.set(grenze);
+    this.gewaehlteLpGrenze = grenze ?? STANDARD_LP_GRENZE;
+  }
+
+  private fehlerZuordnen(
+    fehler: HttpErrorResponse,
+    feld: 'startSemester' | 'maxLpPerSemester',
+  ): void {
     const body = fehler.error as ApiFehler | null;
 
-    // Feldfehler aus errors[].field === 'startSemester'
-    const feldFehler = body?.errors?.find((e) => e.field === 'startSemester');
+    const feldFehler =
+      body?.errors?.find((e) => e.field === feld)?.message ??
+      (body?.field === feld ? body.message : undefined);
     if (feldFehler) {
-      this.startsemesterFehler.set(feldFehler.message);
+      this.setFeldFehler(feld, feldFehler);
       return;
     }
 
@@ -283,12 +446,24 @@ export class ProfileComponent {
       return;
     }
 
-    // Backend-Message am Feld anzeigen, falls vorhanden
+    // Eine Validierungsantwort ohne feldspezifische Details bleibt beim bearbeiteten Feld.
     if (body?.message) {
-      this.startsemesterFehler.set(body.message);
+      if (fehler.status === 400) {
+        this.setFeldFehler(feld, body.message);
+        return;
+      }
+      this.allgemeinerFehler.set(body.message);
       return;
     }
 
     this.allgemeinerFehler.set('Speichern nicht möglich. Bitte später erneut versuchen.');
+  }
+
+  private setFeldFehler(feld: 'startSemester' | 'maxLpPerSemester', meldung: string): void {
+    if (feld === 'startSemester') {
+      this.startsemesterFehler.set(meldung);
+    } else {
+      this.lpGrenzeFehler.set(meldung);
+    }
   }
 }

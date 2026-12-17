@@ -10,4 +10,9 @@ describe('Routen', () => {
     expect(route?.component).toBe(ResultsComponent);
     expect(route?.canActivate).toHaveLength(1);
   });
+
+  it('sollte /profile für angemeldete Personen schützen', () => {
+    const route = routes.find((r) => r.path === 'profile');
+    expect(route?.canActivate).toHaveLength(1);
+  });
 });

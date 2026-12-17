@@ -17,6 +17,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
 import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
@@ -80,6 +81,7 @@ export interface SemesterSpalte {
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    RouterLink,
     PlanEntryComponent,
   ],
   template: `
@@ -147,9 +149,10 @@ export interface SemesterSpalte {
                 <div class="warnung" role="status">
                   <mat-icon>warning_amber</mat-icon>
                   <span>
-                    Achtung: Dieses Semester hat {{ spalte.lp }} LP. Das empfohlene Limit von
-                    {{ plan()?.maxLpPerSemester }} LP ist überschritten.
+                    Achtung: Dieses Semester hat {{ spalte.lp }} LP und liegt damit über deiner
+                    Grenze von {{ plan()?.maxLpPerSemester }} LP.
                   </span>
+                  <a routerLink="/profile">Grenze ändern</a>
                 </div>
               }
 

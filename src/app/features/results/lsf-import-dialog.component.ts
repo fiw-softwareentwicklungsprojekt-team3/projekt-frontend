@@ -137,7 +137,7 @@ export class LsfImportDialogComponent implements OnInit {
 
   ngOnInit(): void {
     if (typeof window !== 'undefined') {
-      (pdfjsLib as any).GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      (pdfjsLib as any).GlobalWorkerOptions.workerSrc = 'assets/pdf.worker.min.js';
     }
     this.moduleService.getModules().subscribe({
       next: (m) => (this.alleModule = m),

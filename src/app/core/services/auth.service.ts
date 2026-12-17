@@ -22,6 +22,8 @@ export interface MeResponse {
   startSemester: string | null;
   /** Eigene LP-Grenze; null bedeutet den Standardwert von 30 LP. */
   maxLpPerSemester: number | null;
+  /** true, wenn die Person eine eigene Grenze gesetzt hat. */
+  maxLpPerSemesterCustom: boolean;
 }
 
 /** Schlüssel, unter dem das Token im localStorage liegt. */

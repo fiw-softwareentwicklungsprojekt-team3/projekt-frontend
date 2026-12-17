@@ -36,7 +36,7 @@ export interface ImportResultEntryRequest extends ResultRequest {
 /** Eingabe für POST /api/results/import (US-86). */
 export interface ImportResultsRequest {
   dryRun: boolean;
-  results: ImportResultEntryRequest[];
+  items: ImportResultEntryRequest[];
 }
 
 /**

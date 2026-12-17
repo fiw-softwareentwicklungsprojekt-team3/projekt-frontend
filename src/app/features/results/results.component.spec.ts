@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { ProgressResponse } from '../../core/services/progress.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent } from './result-dialog.component';
+import { LsfImportDialogComponent } from './lsf-import-dialog.component';
 import { ResultsComponent } from './results.component';
 
 /**
@@ -196,5 +197,20 @@ describe('ResultsComponent', () => {
     // Ohne Ergebnis aus dem Dialog darf keine neue Anfrage folgen.
     httpMock.expectNone('/api/results');
     httpMock.expectNone('/api/progress');
+  });
+
+  it('sollte „LSF-PDF importieren“ öffnen und nach „gespeichert“ Liste und Fortschritt neu laden', () => {
+    mitDialogErgebnis('gespeichert');
+    ladenBeantworten([]);
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.import')?.click();
+
+    expect(dialogOeffnen).toHaveBeenCalledWith(
+      LsfImportDialogComponent,
+      expect.objectContaining({ width: '700px', maxWidth: '95vw' }),
+    );
+    ladenBeantworten([bestanden], 6);
+    expect(text()).toContain('B11');
+    expect(text()).toContain('6 von 180 LP');
   });
 });

@@ -343,7 +343,7 @@ export class LsfImportDialogComponent implements OnInit {
   private baueImportPayload(items: ImportItem[], dryRun: boolean): ImportResultsRequest {
     return {
       dryRun,
-      results: items.map((item) => {
+      items: items.map((item) => {
         const noteText = item.grade !== null && item.grade !== undefined ? String(item.grade).trim() : '';
         return {
           moduleCode: item.moduleCode.trim(),

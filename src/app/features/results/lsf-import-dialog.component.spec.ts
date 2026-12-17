@@ -162,7 +162,7 @@ describe('LsfImportDialogComponent', () => {
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({
       dryRun: false,
-      results: [
+      items: [
         {
           moduleCode: 'B11',
           status: 'BESTANDEN',

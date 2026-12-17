@@ -253,43 +253,42 @@ export class LsfImportDialogComponent implements OnInit {
     const ergebnisse: ImportItem[] = [];
     const fehler: string[] = [];
     const zeilen = text.split(/\r?\n/);
-    const modulCodeRegex = /\b([A-Z0-9]{3,8})\b/;
+    const modulCodeRegex = /\b(B\d{2})\b/;
+    const notenRegex = /\b([1-3][,\.][037]|4[,\.]0|5[,\.]0)\b/;
 
     for (const zeile of zeilen) {
       if (zeile.trim().length < 5) continue;
-      if (zeile.includes('BE') || zeile.includes('NB') || zeile.includes('bestanden') || zeile.includes('1,') || zeile.includes('2,') || zeile.includes('3,') || zeile.includes('4,') || zeile.includes('5,')) {
-        const match = zeile.match(modulCodeRegex);
-        if (match) {
-          const codeCandidate = match[1];
-          let status: 'BESTANDEN' | 'NICHT_BESTANDEN' | 'BELEGT' = 'BESTANDEN';
-          if (zeile.includes('NB') || zeile.includes('nicht bestanden') || zeile.includes('5,0')) {
-            status = 'NICHT_BESTANDEN';
-          }
+      const match = zeile.match(modulCodeRegex);
+      if (!match) continue;
+      const codeCandidate = match[1];
+      const notenMatch = zeile.match(notenRegex);
+      if (!/\b(?:BE|NB|bestanden)\b/i.test(zeile) && !notenMatch) continue;
 
-          let semester: string | null = null;
-          const wsMatch = zeile.match(/\b(?:WiSe|WS)\s*(\d{4})(?:\/\d{2,4})?\b/i);
-          const ssMatch = zeile.match(/\b(?:SoSe|SS)\s*(\d{4})\b/i);
-          if (wsMatch) semester = `WS ${wsMatch[1]}`;
-          else if (ssMatch) semester = `SS ${ssMatch[1]}`;
-          else if (zeile.includes('WiSe') || zeile.includes('WS')) semester = 'WS 2025';
-          else if (zeile.includes('SoSe') || zeile.includes('SS')) semester = 'SS 2025';
-
-          let grade: number | null = null;
-          const notenMatch = zeile.match(/\b([1-3][,\.][037]|4[,\.]0|5[,\.]0)\b/);
-          if (notenMatch) grade = parseFloat(notenMatch[1].replace(',', '.'));
-          if (status === 'NICHT_BESTANDEN') grade = 5.0;
-
-          const bestehend = this.bestehendeLeistungenMap.get(codeCandidate);
-          let typ: 'CREATE' | 'UPDATE' = 'CREATE';
-          let hinweis = 'Neu eintragen';
-          if (bestehend) {
-            typ = 'UPDATE';
-            hinweis = 'Ändert bestehende Leistung';
-          }
-
-          ergebnisse.push({ ausgewaehlt: true, moduleCode: codeCandidate, status, semester, grade, attempts: 1, typ, hinweis });
-        }
+      let status: 'BESTANDEN' | 'NICHT_BESTANDEN' | 'BELEGT' = 'BESTANDEN';
+      if (/\bNB\b|\bnicht bestanden\b|5[,\.]0/i.test(zeile)) {
+        status = 'NICHT_BESTANDEN';
       }
+
+      let semester: string | null = null;
+      const wsMatch = zeile.match(/\b(?:WiSe|WS)\s*(\d{4})(?:\/\d{2,4})?\b/i);
+      const ssMatch = zeile.match(/\b(?:SoSe|SS)\s*(\d{4})\b/i);
+      if (wsMatch) semester = `WS ${wsMatch[1]}`;
+      else if (ssMatch) semester = `SS ${ssMatch[1]}`;
+      else if (/\b(?:WiSe|WS|SoSe|SS)\b/i.test(zeile)) fehler.push(zeile);
+
+      let grade: number | null = null;
+      if (notenMatch) grade = parseFloat(notenMatch[1].replace(',', '.'));
+      if (status === 'NICHT_BESTANDEN') grade = 5.0;
+
+      const bestehend = this.bestehendeLeistungenMap.get(codeCandidate);
+      let typ: 'CREATE' | 'UPDATE' = 'CREATE';
+      let hinweis = 'Neu eintragen';
+      if (bestehend) {
+        typ = 'UPDATE';
+        hinweis = 'Ändert bestehende Leistung';
+      }
+
+      ergebnisse.push({ ausgewaehlt: true, moduleCode: codeCandidate, status, semester, grade, attempts: 1, typ, hinweis });
     }
 
     return { ergebnisse, fehler };

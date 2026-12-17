@@ -112,6 +112,25 @@ describe('LsfImportDialogComponent', () => {
     expect(parsed.ergebnisse).toHaveLength(0);
   });
 
+  it('sollte nur Modulcodes im Format B plus zwei Ziffern erkennen', () => {
+    const parsed = component.lsfTextParsen([
+      'HTW 2025 BE Allgemeine Hinweise',
+      'B12 LEBEN 2025 ohne Status',
+      'B11 Programmierung 1 WiSe 2024/25 1,7 BE',
+    ].join('\n'));
+
+    expect(parsed.ergebnisse).toHaveLength(1);
+    expect(parsed.ergebnisse[0].moduleCode).toBe('B11');
+  });
+
+  it('sollte bei einem Semester ohne Jahr keinen Jahrgang erfinden und die Zeile melden', () => {
+    const zeile = 'B11 Programmierung 1 WiSe 1,7 BE';
+    const parsed = component.lsfTextParsen(zeile);
+
+    expect(parsed.ergebnisse[0].semester).toBeNull();
+    expect(parsed.fehler).toEqual([zeile]);
+  });
+
   it('sollte ausgewählte Leistungen mit moduleCode und dryRun=false importieren und schließen', () => {
     component.items.set([
       {

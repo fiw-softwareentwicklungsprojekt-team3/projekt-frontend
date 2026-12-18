@@ -1,7 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpRequest } from '@angular/common/http';
+import { BehaviorSubject } from 'rxjs';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import { CohortStatisticsDto, ModuleStatisticsDto } from '../../core/services/statistics.service';
 import {
   DashboardComponent,
@@ -15,6 +18,7 @@ describe('DashboardComponent', () => {
   let fixture: ComponentFixture<DashboardComponent>;
   let component: DashboardComponent;
   let httpMock: HttpTestingController;
+  let breakpointSubject: BehaviorSubject<BreakpointState>;
 
   const kohorte = (
     cohort: string,
@@ -60,9 +64,26 @@ describe('DashboardComponent', () => {
   }
 
   beforeEach(async () => {
+    breakpointSubject = new BehaviorSubject<BreakpointState>({
+      matches: false,
+      breakpoints: {},
+    });
+
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: BreakpointObserver,
+          useValue: {
+            observe: (query: string) => {
+              expect(query).toBe(APP_BREAKPOINTS.mobile);
+              return breakpointSubject.asObservable();
+            },
+          },
+        },
+      ],
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
@@ -101,6 +122,62 @@ describe('DashboardComponent', () => {
     expect(text()).toContain('10 von 40 (25 %)');
     expect(fixture.nativeElement.querySelector('mat-progress-bar')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
+  });
+
+  it('zeigt aggregierte KPIs und filtert sie mit der gewählten Kohorte', () => {
+    laden(
+      [
+        kohorte('WS 2022', {
+          studentCount: 20,
+          averageProgressPercent: 30,
+          bachelorThesisEligibleCount: 5,
+        }),
+        kohorte('WS 2023', {
+          studentCount: 40,
+          averageProgressPercent: 60,
+          bachelorThesisEligibleCount: 20,
+        }),
+      ],
+      [
+        modul('B11', { criticalAttemptCount: 2 }),
+        modul('B12', { criticalAttemptCount: null }),
+        modul('B13', { criticalAttemptCount: 3 }),
+      ],
+    );
+
+    const root = fixture.nativeElement as HTMLElement;
+    const kpiCards = (): NodeListOf<HTMLElement> =>
+      root.querySelectorAll<HTMLElement>('app-kpi-header mat-card.kpi-card');
+    const kpiText = (title: string) => {
+      const card = Array.from(kpiCards()).find((element) =>
+        element.querySelector('mat-card-title')?.textContent?.includes(title),
+      ) as HTMLElement | undefined;
+      return card?.textContent ?? '';
+    };
+
+    expect(kpiCards().length).toBe(4);
+    expect(kpiText('Studierende gesamt')).toContain('60');
+    expect(kpiText('Studierende gesamt')).toContain('Kohorten ab 5 Personen');
+    expect(kpiText('Ø-Fortschritt')).toContain('50,0 %');
+    expect(kpiText('Bachelorarbeit möglich')).toContain('25 (42 %)');
+    expect(kpiText('Kritische Fehlversuche')).toContain('5');
+    expect(kpiText('Kritische Fehlversuche')).toContain(
+      'eine Person kann in mehreren Modulen zählen',
+    );
+    expect(kpiCards()[3].classList).toContain('kpi-card--critical');
+
+    component.kohorteWaehlen('WS 2022');
+    fixture.detectChanges();
+    expect(kpiText('Kritische Fehlversuche')).toContain('…');
+    httpMock.expectOne(istModulRequest).flush([modul('B11', { criticalAttemptCount: 0 })]);
+    fixture.detectChanges();
+
+    expect(kpiText('Studierende gesamt')).toContain('20');
+    expect(kpiText('Ø-Fortschritt')).toContain('30,0 %');
+    expect(kpiText('Bachelorarbeit möglich')).toContain('5 (25 %)');
+    expect(kpiText('Kritische Fehlversuche')).toContain('0');
+    expect(kpiCards()[3].classList).not.toContain('kpi-card--critical');
+    httpMock.expectNone('/api/statistics/cohorts');
   });
 
   it('zeigt Personen mit Zulassung durch den Prüfungsausschuss nur, wenn es welche gibt', () => {
@@ -178,6 +255,42 @@ describe('DashboardComponent', () => {
   });
 
   describe('Modul-Auswertung (US-56)', () => {
+    it('wechselt unter 600 px von der Tabelle in mobile Modulkarten', () => {
+      laden(
+        [kohorte('WS 2023')],
+        [
+          modul('B11', {
+            name: 'Ein sehr langer Modulname für den schmalen Bildschirm',
+            criticalAttemptCount: 1,
+          }),
+        ],
+      );
+
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('table.modul-tabelle')).toBeTruthy();
+
+      breakpointSubject.next({
+        matches: true,
+        breakpoints: { [APP_BREAKPOINTS.mobile]: true },
+      });
+      fixture.detectChanges();
+
+      expect((element.querySelector('.tabelle-scroll') as HTMLElement).hidden).toBe(true);
+      const mobileCard = element.querySelector('.modul-karte') as HTMLElement;
+      expect(mobileCard.textContent).toContain(
+        'B11 · Ein sehr langer Modulname für den schmalen Bildschirm',
+      );
+      expect(mobileCard.textContent).toContain('Bestanden / Belegt / Nicht bestanden');
+      expect(mobileCard.textContent).toContain('Kritische Versuche');
+      expect(mobileCard.textContent).toContain('Ø Note');
+      expect(mobileCard.classList).toContain('modul-karte-fehler');
+
+      breakpointSubject.next({ matches: false, breakpoints: {} });
+      fixture.detectChanges();
+      expect((element.querySelector('.tabelle-scroll') as HTMLElement).hidden).toBe(false);
+      expect(element.querySelector('.modul-karte')).toBeNull();
+    });
+
     it('lädt beim Start die Module ohne ?cohort', () => {
       fixture.detectChanges();
       httpMock.expectOne('/api/statistics/cohorts').flush([kohorte('WS 2023')]);

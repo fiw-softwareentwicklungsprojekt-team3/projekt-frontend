@@ -1,4 +1,6 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,13 +8,15 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
-import { Subscription } from 'rxjs';
+import { Subscription, map } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import {
   CohortStatisticsDto,
   ModuleStatisticsDto,
   StatisticsService,
 } from '../../core/services/statistics.service';
+import { KpiHeaderComponent } from './kpi-header.component';
 
 /** Gesamtzahl LP im Bachelor. */
 const GESAMT_LP = 180;
@@ -37,7 +41,7 @@ export type ModulHinweis = 'fehler' | 'warnung' | null;
  * „warnung“ bei einer Wiederholungsquote ab {@link WIEDERHOLUNGSQUOTE_WARNUNG} %.
  */
 export function modulHinweis(m: ModuleStatisticsDto): ModulHinweis {
-  if (m.criticalAttemptCount > 0) {
+  if ((m.criticalAttemptCount ?? 0) > 0) {
     return 'fehler';
   }
   return wiederholungsquote(m) >= WIEDERHOLUNGSQUOTE_WARNUNG ? 'warnung' : null;
@@ -88,6 +92,7 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
     MatProgressSpinnerModule,
     MatSelectModule,
     MatTableModule,
+    KpiHeaderComponent,
   ],
   template: `
     <section class="page-container">
@@ -130,6 +135,14 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
           <p>Noch keine Kohorten mit mindestens 5 Studierenden vorhanden.</p>
         </div>
       } @else {
+        <app-kpi-header
+          [cohorts]="kohorten()"
+          [modules]="module()"
+          [selectedCohort]="filter()"
+          [modulesLoading]="moduleLaden()"
+          [modulesError]="moduleFehler()"
+        />
+
         <div class="kohorten-liste">
           @for (k of angezeigt(); track k.cohort) {
             <mat-card class="kohorte" appearance="outlined">
@@ -227,7 +240,51 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
             </span>
           </p>
 
-          <div class="tabelle-scroll">
+          @if (istMobil()) {
+            <div class="module-karten">
+              @for (m of moduleAngezeigt(); track m.code) {
+                <mat-card
+                  class="modul-karte"
+                  appearance="outlined"
+                  [class.modul-karte-fehler]="m.hinweis === 'fehler'"
+                  [class.modul-karte-warnung]="m.hinweis === 'warnung'"
+                >
+                  <mat-card-header>
+                    <mat-card-title>
+                      @if (m.hinweis === 'fehler') {
+                        <mat-icon aria-label="Kritische Versuche">error</mat-icon>
+                      } @else if (m.hinweis === 'warnung') {
+                        <mat-icon aria-label="Hohe Wiederholungsquote">warning</mat-icon>
+                      }
+                      {{ m.code }} · {{ m.name }}
+                    </mat-card-title>
+                    <mat-card-subtitle>{{ m.semester }}. Fachsemester</mat-card-subtitle>
+                  </mat-card-header>
+                  <mat-card-content>
+                    <div class="modul-karte-kennzahl">
+                      <span>Bestanden / Belegt / Nicht bestanden</span>
+                      <strong
+                        >{{ m.passedCount }} / {{ m.enrolledCount }} / {{ m.failedCount }}</strong
+                      >
+                    </div>
+                    <div class="modul-karte-kennzahl">
+                      <span>Wiederholungen</span>
+                      <strong>{{ m.repeatCount }} ({{ m.wiederholungsquote }} %)</strong>
+                    </div>
+                    <div class="modul-karte-kennzahl">
+                      <span>Kritische Versuche</span>
+                      <strong>{{ m.criticalAttemptCount ?? 0 }}</strong>
+                    </div>
+                    <div class="modul-karte-kennzahl">
+                      <span>Ø Note</span>
+                      <strong>{{ noteAnzeige(m.averageGrade) }}</strong>
+                    </div>
+                  </mat-card-content>
+                </mat-card>
+              }
+            </div>
+          }
+          <div class="tabelle-scroll" [hidden]="istMobil()">
             <table mat-table [dataSource]="moduleAngezeigt()" class="modul-tabelle">
               <ng-container matColumnDef="code">
                 <th mat-header-cell *matHeaderCellDef>Modul</th>
@@ -443,6 +500,53 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
       .modul-tabelle .quote {
         color: rgba(0, 0, 0, 0.6);
       }
+      .module-karten {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+        gap: 0.75rem;
+      }
+      .modul-karte {
+        min-width: 0;
+      }
+      .modul-karte mat-card-title {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.35rem;
+        overflow-wrap: anywhere;
+        font-size: 1rem;
+        line-height: 1.35;
+      }
+      .modul-karte mat-card-title mat-icon {
+        flex: 0 0 auto;
+      }
+      .modul-karte mat-card-content {
+        display: grid;
+        gap: 0.6rem;
+        padding-top: 0.75rem;
+      }
+      .modul-karte-kennzahl {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.25rem 0.75rem;
+      }
+      .modul-karte-kennzahl span {
+        overflow-wrap: anywhere;
+      }
+      .modul-karte-fehler {
+        border-color: var(--status-gesperrt);
+        box-shadow: inset 4px 0 0 var(--status-gesperrt);
+      }
+      .modul-karte-fehler mat-icon {
+        color: var(--status-gesperrt);
+      }
+      .modul-karte-warnung {
+        border-color: var(--status-warnung);
+        box-shadow: inset 4px 0 0 var(--status-warnung);
+      }
+      .modul-karte-warnung mat-icon {
+        color: var(--status-warnung);
+      }
       mat-progress-bar {
         --mat-progress-bar-active-indicator-color: var(--status-bestanden);
       }
@@ -454,8 +558,22 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
         .kohorten-filter,
         .semester-filter {
           width: 100%;
+          min-width: 0;
+          font-size: 16px;
+        }
+        .kohorten-filter mat-select,
+        .semester-filter mat-select {
+          font-size: 16px;
         }
         .kohorten-liste {
+          grid-template-columns: 1fr;
+        }
+        .kohorte mat-card-title,
+        .kennzahl,
+        .zusatz {
+          overflow-wrap: anywhere;
+        }
+        .module-karten {
           grid-template-columns: 1fr;
         }
       }
@@ -464,8 +582,14 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
 })
 export class DashboardComponent implements OnInit {
   private readonly statisticsService = inject(StatisticsService);
+  private readonly breakpointObserver = inject(BreakpointObserver);
   /** Laufender Request für die Modul-Statistiken; wird bei neuem Filter abgebrochen. */
   private moduleAbo: Subscription | null = null;
+  /** Schaltet die Modul-Auswertung unter 600 px auf eine lesbare Kartenansicht um. */
+  protected readonly istMobil = toSignal(
+    this.breakpointObserver.observe(APP_BREAKPOINTS.mobile).pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
 
   protected readonly gesamtLp = GESAMT_LP;
   protected readonly warnSchwelle = WIEDERHOLUNGSQUOTE_WARNUNG;

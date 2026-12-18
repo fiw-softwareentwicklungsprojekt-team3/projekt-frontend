@@ -13,6 +13,7 @@ import {
   ModuleStatisticsDto,
   StatisticsService,
 } from '../../core/services/statistics.service';
+import { KpiHeaderComponent } from './kpi-header.component';
 
 /** Gesamtzahl LP im Bachelor. */
 const GESAMT_LP = 180;
@@ -37,7 +38,7 @@ export type ModulHinweis = 'fehler' | 'warnung' | null;
  * „warnung“ bei einer Wiederholungsquote ab {@link WIEDERHOLUNGSQUOTE_WARNUNG} %.
  */
 export function modulHinweis(m: ModuleStatisticsDto): ModulHinweis {
-  if (m.criticalAttemptCount > 0) {
+  if ((m.criticalAttemptCount ?? 0) > 0) {
     return 'fehler';
   }
   return wiederholungsquote(m) >= WIEDERHOLUNGSQUOTE_WARNUNG ? 'warnung' : null;
@@ -88,6 +89,7 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
     MatProgressSpinnerModule,
     MatSelectModule,
     MatTableModule,
+    KpiHeaderComponent,
   ],
   template: `
     <section class="page-container">
@@ -130,6 +132,14 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
           <p>Noch keine Kohorten mit mindestens 5 Studierenden vorhanden.</p>
         </div>
       } @else {
+        <app-kpi-header
+          [cohorts]="kohorten()"
+          [modules]="module()"
+          [selectedCohort]="filter()"
+          [modulesLoading]="moduleLaden()"
+          [modulesError]="moduleFehler()"
+        />
+
         <div class="kohorten-liste">
           @for (k of angezeigt(); track k.cohort) {
             <mat-card class="kohorte" appearance="outlined">

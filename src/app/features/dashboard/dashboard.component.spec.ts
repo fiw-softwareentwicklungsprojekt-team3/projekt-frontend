@@ -103,6 +103,62 @@ describe('DashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
   });
 
+  it('zeigt aggregierte KPIs und filtert sie mit der gewählten Kohorte', () => {
+    laden(
+      [
+        kohorte('WS 2022', {
+          studentCount: 20,
+          averageProgressPercent: 30,
+          bachelorThesisEligibleCount: 5,
+        }),
+        kohorte('WS 2023', {
+          studentCount: 40,
+          averageProgressPercent: 60,
+          bachelorThesisEligibleCount: 20,
+        }),
+      ],
+      [
+        modul('B11', { criticalAttemptCount: 2 }),
+        modul('B12', { criticalAttemptCount: null }),
+        modul('B13', { criticalAttemptCount: 3 }),
+      ],
+    );
+
+    const root = fixture.nativeElement as HTMLElement;
+    const kpiCards = (): NodeListOf<HTMLElement> =>
+      root.querySelectorAll<HTMLElement>('app-kpi-header mat-card.kpi-card');
+    const kpiText = (title: string) => {
+      const card = Array.from(kpiCards()).find((element) =>
+        element.querySelector('mat-card-title')?.textContent?.includes(title),
+      ) as HTMLElement | undefined;
+      return card?.textContent ?? '';
+    };
+
+    expect(kpiCards().length).toBe(4);
+    expect(kpiText('Studierende gesamt')).toContain('60');
+    expect(kpiText('Studierende gesamt')).toContain('Kohorten ab 5 Personen');
+    expect(kpiText('Ø-Fortschritt')).toContain('50,0 %');
+    expect(kpiText('Bachelorarbeit möglich')).toContain('25 (42 %)');
+    expect(kpiText('Kritische Fehlversuche')).toContain('5');
+    expect(kpiText('Kritische Fehlversuche')).toContain('eine Person kann in mehreren Modulen zählen');
+    expect(kpiCards()[3].classList).toContain('kpi-card--critical');
+
+    component.kohorteWaehlen('WS 2022');
+    fixture.detectChanges();
+    expect(kpiText('Kritische Fehlversuche')).toContain('…');
+    httpMock
+      .expectOne(istModulRequest)
+      .flush([modul('B11', { criticalAttemptCount: 0 })]);
+    fixture.detectChanges();
+
+    expect(kpiText('Studierende gesamt')).toContain('20');
+    expect(kpiText('Ø-Fortschritt')).toContain('30,0 %');
+    expect(kpiText('Bachelorarbeit möglich')).toContain('5 (25 %)');
+    expect(kpiText('Kritische Fehlversuche')).toContain('0');
+    expect(kpiCards()[3].classList).not.toContain('kpi-card--critical');
+    httpMock.expectNone('/api/statistics/cohorts');
+  });
+
   it('zeigt Personen mit Zulassung durch den Prüfungsausschuss nur, wenn es welche gibt', () => {
     laden([kohorte('WS 2021', { bachelorThesisWithApprovalCount: 3 }), kohorte('WS 2024')]);
 

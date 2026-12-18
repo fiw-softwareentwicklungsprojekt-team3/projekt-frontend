@@ -1,7 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpRequest } from '@angular/common/http';
+import { BehaviorSubject } from 'rxjs';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import { CohortStatisticsDto, ModuleStatisticsDto } from '../../core/services/statistics.service';
 import {
   DashboardComponent,
@@ -15,6 +18,7 @@ describe('DashboardComponent', () => {
   let fixture: ComponentFixture<DashboardComponent>;
   let component: DashboardComponent;
   let httpMock: HttpTestingController;
+  let breakpointSubject: BehaviorSubject<BreakpointState>;
 
   const kohorte = (
     cohort: string,
@@ -60,9 +64,26 @@ describe('DashboardComponent', () => {
   }
 
   beforeEach(async () => {
+    breakpointSubject = new BehaviorSubject<BreakpointState>({
+      matches: false,
+      breakpoints: {},
+    });
+
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: BreakpointObserver,
+          useValue: {
+            observe: (query: string) => {
+              expect(query).toBe(APP_BREAKPOINTS.mobile);
+              return breakpointSubject.asObservable();
+            },
+          },
+        },
+      ],
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
@@ -140,15 +161,15 @@ describe('DashboardComponent', () => {
     expect(kpiText('Ø-Fortschritt')).toContain('50,0 %');
     expect(kpiText('Bachelorarbeit möglich')).toContain('25 (42 %)');
     expect(kpiText('Kritische Fehlversuche')).toContain('5');
-    expect(kpiText('Kritische Fehlversuche')).toContain('eine Person kann in mehreren Modulen zählen');
+    expect(kpiText('Kritische Fehlversuche')).toContain(
+      'eine Person kann in mehreren Modulen zählen',
+    );
     expect(kpiCards()[3].classList).toContain('kpi-card--critical');
 
     component.kohorteWaehlen('WS 2022');
     fixture.detectChanges();
     expect(kpiText('Kritische Fehlversuche')).toContain('…');
-    httpMock
-      .expectOne(istModulRequest)
-      .flush([modul('B11', { criticalAttemptCount: 0 })]);
+    httpMock.expectOne(istModulRequest).flush([modul('B11', { criticalAttemptCount: 0 })]);
     fixture.detectChanges();
 
     expect(kpiText('Studierende gesamt')).toContain('20');
@@ -234,6 +255,42 @@ describe('DashboardComponent', () => {
   });
 
   describe('Modul-Auswertung (US-56)', () => {
+    it('wechselt unter 600 px von der Tabelle in mobile Modulkarten', () => {
+      laden(
+        [kohorte('WS 2023')],
+        [
+          modul('B11', {
+            name: 'Ein sehr langer Modulname für den schmalen Bildschirm',
+            criticalAttemptCount: 1,
+          }),
+        ],
+      );
+
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('table.modul-tabelle')).toBeTruthy();
+
+      breakpointSubject.next({
+        matches: true,
+        breakpoints: { [APP_BREAKPOINTS.mobile]: true },
+      });
+      fixture.detectChanges();
+
+      expect((element.querySelector('.tabelle-scroll') as HTMLElement).hidden).toBe(true);
+      const mobileCard = element.querySelector('.modul-karte') as HTMLElement;
+      expect(mobileCard.textContent).toContain(
+        'B11 · Ein sehr langer Modulname für den schmalen Bildschirm',
+      );
+      expect(mobileCard.textContent).toContain('Bestanden / Belegt / Nicht bestanden');
+      expect(mobileCard.textContent).toContain('Kritische Versuche');
+      expect(mobileCard.textContent).toContain('Ø Note');
+      expect(mobileCard.classList).toContain('modul-karte-fehler');
+
+      breakpointSubject.next({ matches: false, breakpoints: {} });
+      fixture.detectChanges();
+      expect((element.querySelector('.tabelle-scroll') as HTMLElement).hidden).toBe(false);
+      expect(element.querySelector('.modul-karte')).toBeNull();
+    });
+
     it('lädt beim Start die Module ohne ?cohort', () => {
       fixture.detectChanges();
       httpMock.expectOne('/api/statistics/cohorts').flush([kohorte('WS 2023')]);

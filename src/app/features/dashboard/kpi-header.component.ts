@@ -68,6 +68,8 @@ import { CohortStatisticsDto, ModuleStatisticsDto } from '../../core/services/st
   `,
   styles: [
     `
+      @use '../../../styles/breakpoints' as bp;
+
       .kpi-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -111,7 +113,7 @@ import { CohortStatisticsDto, ModuleStatisticsDto } from '../../core/services/st
         color: var(--status-gesperrt);
       }
 
-      @media (max-width: 599px) {
+      @include bp.mobile {
         .kpi-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 0.75rem;

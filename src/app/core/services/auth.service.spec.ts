@@ -65,10 +65,17 @@ describe('AuthService', () => {
 
     httpMock
       .expectOne('/api/me')
-      .flush({ id: 1, email: 'a@student.htw-berlin.de', role: 'STUDIERENDE', startSemester: 'WS 2026' });
+      .flush({
+        id: 1,
+        email: 'a@student.htw-berlin.de',
+        role: 'STUDIERENDE',
+        startSemester: 'WS 2026',
+        maxLpPerSemester: 22,
+      });
     await fertig;
     expect(service.aktuelleRolle()).toBe('STUDIERENDE');
     expect(service.email()).toBe('a@student.htw-berlin.de');
+    expect(service.maxLpPerSemester()).toBe(22);
   });
 
   it('sollte erst fertig sein, wenn /api/me geantwortet hat', async () => {
@@ -84,7 +91,13 @@ describe('AuthService', () => {
 
     httpMock
       .expectOne('/api/me')
-      .flush({ id: 1, email: 'p@htw-berlin.de', role: 'PROFESSOR_IN', startSemester: null });
+      .flush({
+        id: 1,
+        email: 'p@htw-berlin.de',
+        role: 'PROFESSOR_IN',
+        startSemester: null,
+        maxLpPerSemester: null,
+      });
     await fertig;
     expect(istFertig).toBe(true);
     expect(service.aktuelleRolle()).toBe('PROFESSOR_IN');
@@ -99,6 +112,7 @@ describe('AuthService', () => {
     await fertig;
     expect(service.aktuelleRolle()).toBeNull();
     expect(service.email()).toBe('');
+    expect(service.maxLpPerSemester()).toBeNull();
   });
 
   it('sollte auch fertig werden, wenn das Backend nicht erreichbar ist', async () => {
@@ -118,6 +132,7 @@ describe('AuthService', () => {
     httpMock.expectNone('/api/me');
     expect(service.aktuelleRolle()).toBeNull();
     expect(service.email()).toBe('');
+    expect(service.maxLpPerSemester()).toBeNull();
   });
 
   it('sollte Lehrende ins Dashboard und Studierende in den Modulkatalog leiten', () => {

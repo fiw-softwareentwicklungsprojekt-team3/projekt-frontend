@@ -20,6 +20,10 @@ export interface MeResponse {
   role: 'STUDIERENDE' | 'PROFESSOR_IN';
   /** Startsemester im Format "WS JJJJ"; bei PROFESSOR_IN null. */
   startSemester: string | null;
+  /** Eigene LP-Grenze; null bedeutet den Standardwert von 30 LP. */
+  maxLpPerSemester: number | null;
+  /** true, wenn die Person eine eigene Grenze gesetzt hat. */
+  maxLpPerSemesterCustom: boolean;
 }
 
 /** Schlüssel, unter dem das Token im localStorage liegt. */
@@ -40,6 +44,8 @@ export class AuthService {
   readonly email = signal<string>('');
   /** Startsemester der angemeldeten Studierenden; bei PROFESSOR_IN und abgemeldet null. */
   readonly startSemester = signal<string | null>(null);
+  /** Eigene LP-Grenze; null bedeutet den Standardwert von 30 LP. */
+  readonly maxLpPerSemester = signal<number | null>(null);
   /** true, solange der Hinweis "Sitzung abgelaufen" angezeigt werden soll. */
   readonly sitzungAbgelaufen = signal<boolean>(false);
 
@@ -78,6 +84,7 @@ export class AuthService {
     this.aktuelleRolle.set(null);
     this.email.set('');
     this.startSemester.set(null);
+    this.maxLpPerSemester.set(null);
   }
 
   /** Wird bei einer 401-Antwort aufgerufen: meldet ab, zeigt den Hinweis und geht zu /login. */
@@ -111,6 +118,7 @@ export class AuthService {
           this.aktuelleRolle.set(antwort.role);
           this.email.set(antwort.email);
           this.startSemester.set(antwort.startSemester ?? null);
+          this.maxLpPerSemester.set(antwort.maxLpPerSemester ?? null);
         }),
         // Fehler (401, Server nicht erreichbar, Timeout): Die Person bleibt abgemeldet,
         // die App startet trotzdem.

@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
@@ -50,7 +51,7 @@ describe('PlanComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [PlanComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
@@ -139,7 +140,9 @@ describe('PlanComponent', () => {
       'WS 2026',
     );
     expect(text()).toContain('31 LP');
-    expect(text()).toContain('Limit von 30 LP');
+    expect(text()).toContain('Grenze von 30 LP');
+    expect((element.querySelector('.warnung a') as HTMLAnchorElement).getAttribute('href'))
+      .toBe('/profile');
   });
 
   it('sollte einen leeren Plan anzeigen', () => {

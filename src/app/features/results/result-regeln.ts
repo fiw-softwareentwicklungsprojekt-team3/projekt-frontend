@@ -1,8 +1,10 @@
 import {
+  aktuellesSemester,
   formatSemester,
-  naechstesSemester,
   parseSemester,
+  passtZumTurnus,
   semesterBereich,
+  Turnus,
 } from '../../core/semester/semester';
 import { LeistungsStatus, ResultResponse } from '../../core/services/result.service';
 
@@ -23,14 +25,17 @@ export const MODULE_MIT_ANGEBOT: readonly string[] = ['B16', 'B26', 'B41', 'B54'
 /** Module mit AWE-Kurs (courseCode, courseTitle). */
 export const MODULE_MIT_KURS: readonly string[] = ['B63', 'B64'];
 
+/**
+ * Unbenotete Module (benotet = false im Modulkatalog, z. B. das Fachpraktikum B43).
+ * Sie bekommen in der Fortschritts-Übersicht keinen Knopf zum Eintragen.
+ */
+export const MODULE_OHNE_NOTE: readonly string[] = ['B43'];
+
 /** Höchstlänge der Veranstaltungsnummer. */
 export const MAX_KURSNUMMER = 30;
 
 /** Höchstlänge des Veranstaltungstitels. */
 export const MAX_KURSTITEL = 150;
-
-/** Anzahl der Kalendersemester ab dem Startsemester in der Auswahl (deckt auch Teilzeitstudium ab). */
-export const ANZAHL_SEMESTER_AUSWAHL = 30;
 
 /**
  * Note, die an das Backend geht: null bei BELEGT und unbenoteten Modulen (z. B. B43),
@@ -67,19 +72,26 @@ export function versuchAuswahl(bestehend: ResultResponse | null): number[] {
 
 /**
  * Kalendersemester für die Auswahl, z. B. "WS 2026" (nicht das empfohlene Fachsemester des Moduls).
- * Die Auswahl beginnt beim Startsemester und umfasst ANZAHL_SEMESTER_AUSWAHL Semester.
- * Liegt das Semester einer bestehenden Leistung außerhalb, wird es angehängt, damit es angezeigt wird.
+ *
+ * - Eine Leistung ist ein Ergebnis mit Note und liegt nie in der Zukunft: Die Auswahl reicht vom
+ *   Startsemester bis zum aktuellen Semester (E18) und wächst mit der Zeit von selbst.
+ * - Ohne feste Anzahl, passt also auch für ein Teilzeitstudium. Vor dem Startsemester lehnt das
+ *   Backend ab (E31); liegt das Startsemester in der Zukunft, ist die Auswahl leer.
+ * - Nur Semester im Turnus des Moduls (WS, SS oder beide), wie im Plan (E32).
+ * - Liegt das Semester einer bestehenden Leistung außerhalb, wird es angehängt, damit es angezeigt wird.
  */
-export function semesterAuswahl(startSemester: string | null, bestehendes: string | null): string[] {
+export function semesterAuswahl(
+  startSemester: string | null,
+  bestehendes: string | null,
+  turnus: Turnus = 'BEIDE',
+  heute = new Date(),
+): string[] {
   if (!startSemester) {
     return bestehendes ? [bestehendes] : [];
   }
-  const start = parseSemester(startSemester);
-  let ende = start;
-  for (let i = 1; i < ANZAHL_SEMESTER_AUSWAHL; i++) {
-    ende = naechstesSemester(ende);
-  }
-  const liste = semesterBereich(start, ende).map(formatSemester);
+  const liste = semesterBereich(parseSemester(startSemester), aktuellesSemester(heute))
+    .map(formatSemester)
+    .filter((s) => passtZumTurnus(turnus, s));
   return bestehendes && !liste.includes(bestehendes) ? [...liste, bestehendes] : liste;
 }
 

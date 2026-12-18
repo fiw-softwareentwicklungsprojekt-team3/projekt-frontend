@@ -35,6 +35,11 @@ export interface ResultDialogData {
   moduleCode: string | null;
   /** Bestehende Leistung zum Bearbeiten; null beim Neu-Eintragen. */
   bestehend: ResultResponse | null;
+  /**
+   * Modulcodes, für die es schon eine Leistung gibt. Sie sind in der Modulauswahl gesperrt,
+   * damit eine neue Eingabe die bestehende Leistung nicht überschreibt (bearbeiten geht über die Liste).
+   */
+  eingetragen?: string[];
 }
 
 /** Ergebnis beim Schließen. Beim Abbrechen kommt undefined zurück. */
@@ -58,7 +63,12 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
           <mat-label>Modul</mat-label>
           <mat-select [value]="moduleCode()" (selectionChange)="moduleGewaehlt($event.value)">
             @for (m of modulListe(); track m.code) {
-              <mat-option [value]="m.code">{{ m.code }} – {{ m.name }}</mat-option>
+              <mat-option [value]="m.code" [disabled]="eingetrageneCodes.has(m.code)">
+                {{ m.code }} – {{ m.name }}
+                @if (eingetrageneCodes.has(m.code)) {
+                  · bereits eingetragen
+                }
+              </mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -79,7 +89,7 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
         <mat-form-field appearance="outline" class="voll">
           <mat-label>Status</mat-label>
           <mat-select [value]="status()" (selectionChange)="statusGeaendert($event.value)">
-            <mat-option value="BELEGT">{{ statusText.BELEGT }}</mat-option>
+            <!-- Eine Leistung ist ein Ergebnis mit Note; „Belegt“ gibt es hier nicht (Planung läuft im Plan). -->
             <mat-option value="BESTANDEN">{{ statusText.BESTANDEN }}</mat-option>
             <mat-option value="NICHT_BESTANDEN">{{ statusText.NICHT_BESTANDEN }}</mat-option>
           </mat-select>
@@ -256,6 +266,8 @@ export class ResultDialogComponent implements OnInit {
   readonly maxKurstitel = MAX_KURSTITEL;
   readonly noteText = noteText;
   readonly statusText = STATUS_TEXT;
+  /** Module mit bestehender Leistung; in der Modulauswahl gesperrt. */
+  readonly eingetrageneCodes = new Set(this.daten.eingetragen ?? []);
 
   // --- Zustand: Modul ---
 
@@ -268,7 +280,15 @@ export class ResultDialogComponent implements OnInit {
 
   // --- Zustand: Eingaben, bei bestehender Leistung vorbelegt ---
 
-  readonly status = signal<LeistungsStatus>(this.daten.bestehend?.status ?? 'BESTANDEN');
+  /**
+   * Status der Leistung. „Belegt“ ist keine Auswahl mehr (eine Leistung ist ein Ergebnis mit Note,
+   * geplant wird im Plan). Eine alte belegte Leistung startet beim Bearbeiten als „Bestanden“.
+   */
+  readonly status = signal<LeistungsStatus>(
+    this.daten.bestehend && this.daten.bestehend.status !== 'BELEGT'
+      ? this.daten.bestehend.status
+      : 'BESTANDEN',
+  );
   /** Kalendersemester der Leistung, z. B. "WS 2026" (nicht das empfohlene Fachsemester des Moduls). */
   readonly semester = signal<string>(this.daten.bestehend?.semester ?? '');
   readonly note = signal<number | null>(this.daten.bestehend?.grade ?? null);
@@ -294,8 +314,16 @@ export class ResultDialogComponent implements OnInit {
   readonly versuche = versuchAuswahl(this.daten.bestehend);
 
   /** Kalendersemester ab dem Startsemester der angemeldeten Person. */
+  /**
+   * Wählbare Kalendersemester ab dem Startsemester, nur im Turnus des Moduls (wie im Plan, E32).
+   * Bis die Moduldetails geladen sind, gelten beide Turnusse.
+   */
   readonly semesterListe = computed(() =>
-    semesterAuswahl(this.authService.startSemester(), this.daten.bestehend?.semester ?? null),
+    semesterAuswahl(
+      this.authService.startSemester(),
+      this.daten.bestehend?.semester ?? null,
+      this.detail()?.term ?? 'BEIDE',
+    ),
   );
 
   /** false bei unbenoteten Modulen (z. B. B43); bis die Details geladen sind, gilt true. */
@@ -434,6 +462,10 @@ export class ResultDialogComponent implements OnInit {
       next: (detail) => {
         if (this.moduleCode() === code) {
           this.detail.set(detail);
+          // Ein schon gewähltes Semester im falschen Turnus des neuen Moduls zurücksetzen.
+          if (this.semester() && !this.semesterListe().includes(this.semester())) {
+            this.semester.set('');
+          }
         }
       },
       error: (fehler) => {

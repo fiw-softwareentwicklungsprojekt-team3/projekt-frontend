@@ -42,6 +42,19 @@ export function vergleicheSemester(a: Semester, b: Semester): number {
   return reihenfolge(a.art) - reihenfolge(b.art);
 }
 
+/**
+ * Das Semester, in dem `heute` liegt, wie im Backend (SemesterService, E18):
+ * 1.10.–31.3. → WS mit dem Jahr des Oktobers, 1.4.–30.9. → SS mit dem Kalenderjahr.
+ */
+export function aktuellesSemester(heute = new Date()): Semester {
+  const monat = heute.getMonth(); // 0 = Januar
+  const jahr = heute.getFullYear();
+  if (monat >= 9) {
+    return { jahr, art: 'WS' };
+  }
+  return monat >= 3 ? { jahr, art: 'SS' } : { jahr: jahr - 1, art: 'WS' };
+}
+
 /** Das direkt folgende Semester: SS 2027 → WS 2027, WS 2027 → SS 2028. */
 export function naechstesSemester(semester: Semester): Semester {
   return semester.art === 'SS'

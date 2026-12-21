@@ -251,6 +251,7 @@ describe('ProfileComponent', () => {
     expect(input.min).toBe('15');
     expect(input.max).toBe('35');
     expect(input.step).toBe('1');
+    expect(input.getAttribute('inputmode')).toBe('numeric');
 
     fixture.componentInstance['gewaehlteLpGrenze'] = 14;
     fixture.componentInstance['lpGrenzeSpeichern']();

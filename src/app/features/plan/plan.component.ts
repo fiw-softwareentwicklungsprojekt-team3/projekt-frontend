@@ -140,8 +140,12 @@ export interface SemesterSpalte {
               <div class="semester-header">
                 <h2>{{ spalte.semester }}</h2>
                 <div class="summen">
-                  <span class="summe"><strong>{{ spalte.lp }}</strong> LP</span>
-                  <span class="summe"><strong>{{ spalte.sws }}</strong> SWS</span>
+                  <span class="summe"
+                    ><strong>{{ spalte.lp }}</strong> LP</span
+                  >
+                  <span class="summe"
+                    ><strong>{{ spalte.sws }}</strong> SWS</span
+                  >
                 </div>
               </div>
 
@@ -292,6 +296,8 @@ export interface SemesterSpalte {
   `,
   styles: [
     `
+      @use '../../../styles/breakpoints' as bp;
+
       .page-container {
         margin: 2rem auto;
         padding: 0 1rem;
@@ -390,6 +396,7 @@ export interface SemesterSpalte {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 0.5rem;
       }
       .semester-header h2 {
@@ -416,6 +423,10 @@ export interface SemesterSpalte {
         color: #8a3d00;
         padding: 0.5rem;
         font-size: 0.85rem;
+      }
+      .warnung span {
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
       .gesperrt-hinweis {
         position: absolute;
@@ -470,16 +481,20 @@ export interface SemesterSpalte {
         border-radius: 6px;
         padding: 0.5rem;
       }
+      .hinzufuegen mat-form-field {
+        width: 100%;
+        min-width: 0;
+      }
       .auswahl-laedt,
       .formular-knoepfe {
         display: flex;
         align-items: center;
         gap: 0.5rem;
       }
-       .plus {
+      .plus {
         width: 100%;
       }
-      @media (max-width: 599.98px) {
+      @include bp.mobile {
         .semester-liste {
           flex-direction: column;
           align-items: stretch;
@@ -487,12 +502,24 @@ export interface SemesterSpalte {
         }
         .semester-card {
           flex: 1 1 auto;
+          min-width: 0;
+        }
+        .page-container {
+          margin: 1rem auto;
+          padding: 0 0.75rem;
+        }
+        .hinzufuegen mat-select,
+        .hinzufuegen input {
+          font-size: 16px;
+        }
+        .semester-card button,
+        .warnung a {
+          min-height: 44px;
         }
       }
     `,
   ],
 })
-
 export class PlanComponent implements OnInit {
   private readonly planService = inject(PlanService);
   private readonly moduleService = inject(ModuleService);
@@ -517,7 +544,9 @@ export class PlanComponent implements OnInit {
   /** Name der Zielspalte, über der die gezogene Modulkarte gerade schwebt. */
   protected readonly zielSpalte = signal<string | null>(null);
   /** Aktuell gezogener Eintrag inkl. Quellsemester, oder null außerhalb eines Drags. */
-  protected readonly gezogen = signal<{ eintrag: PlanEntryDto; quellSemester: string } | null>(null);
+  protected readonly gezogen = signal<{ eintrag: PlanEntryDto; quellSemester: string } | null>(
+    null,
+  );
   /** Codes aller Module mit Status BESTANDEN. */
   protected readonly bestanden = signal<ReadonlySet<string>>(new Set());
   /** Alle Leistungen nach Modulcode; Grundlage für „Leistung eintragen“ bzw. „bearbeiten“. */
@@ -699,7 +728,8 @@ export class PlanComponent implements OnInit {
       .open<ResultDialogComponent, ResultDialogData, ResultDialogErgebnis>(ResultDialogComponent, {
         data: daten,
         width: '480px',
-        maxWidth: '95vw',
+        maxWidth: '100vw',
+        maxHeight: '100dvh',
       })
       .afterClosed()
       .subscribe((ergebnis) => {

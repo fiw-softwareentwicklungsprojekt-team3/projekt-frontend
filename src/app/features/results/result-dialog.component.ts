@@ -191,19 +191,37 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
         </button>
       } @else {
         @if (daten.bestehend) {
-          <button mat-button type="button" class="loeschen" [disabled]="laeuft()" (click)="loeschenFrage.set(true)">
+          <button
+            mat-button
+            type="button"
+            class="loeschen"
+            [disabled]="laeuft()"
+            (click)="loeschenFrage.set(true)"
+          >
             Löschen
           </button>
         }
-        <button mat-button type="button" [disabled]="laeuft()" (click)="abbrechen()">Abbrechen</button>
-        <button mat-flat-button type="button" [disabled]="!kannSpeichern()" (click)="speichern()">Speichern</button>
+        <button mat-button type="button" [disabled]="laeuft()" (click)="abbrechen()">
+          Abbrechen
+        </button>
+        <button mat-flat-button type="button" [disabled]="!kannSpeichern()" (click)="speichern()">
+          Speichern
+        </button>
       }
     </mat-dialog-actions>
   `,
   styles: [
     `
+      @use '../../../styles/breakpoints' as bp;
+
       .voll {
         width: 100%;
+        min-width: 0;
+      }
+
+      mat-dialog-content {
+        overflow-y: auto;
+        overscroll-behavior: contain;
       }
 
       .modul {
@@ -234,17 +252,41 @@ export type ResultDialogErgebnis = 'gespeichert' | 'geloescht';
         color: var(--status-gesperrt);
         margin-right: auto;
       }
+      @include bp.mobile {
+        mat-dialog-content {
+          max-height: calc(100dvh - 140px);
+        }
+        mat-dialog-actions {
+          flex-wrap: wrap;
+          gap: 0.25rem;
+        }
+        mat-dialog-actions button {
+          min-height: 44px;
+        }
+        .loeschen-hinweis {
+          flex: 1 1 100%;
+          overflow-wrap: anywhere;
+        }
+        mat-form-field,
+        mat-select,
+        input {
+          font-size: 16px;
+        }
+        .modul {
+          overflow-wrap: anywhere;
+        }
+      }
     `,
   ],
 })
 export class ResultDialogComponent implements OnInit {
   // --- Abhängigkeiten ---
 
-
   /** Vom Aufrufer übergebene Daten: vorgegebenes Modul und bestehende Leistung. */
   readonly daten = inject<ResultDialogData>(MAT_DIALOG_DATA);
   /** Zum Schließen des Dialogs; das Ergebnis geht an die aufrufende Seite zurück. */
-  private readonly dialogRef = inject<MatDialogRef<ResultDialogComponent, ResultDialogErgebnis>>(MatDialogRef);
+  private readonly dialogRef =
+    inject<MatDialogRef<ResultDialogComponent, ResultDialogErgebnis>>(MatDialogRef);
   private readonly resultService = inject(ResultService);
   private readonly moduleService = inject(ModuleService);
   private readonly authService = inject(AuthService);
@@ -260,7 +302,9 @@ export class ResultDialogComponent implements OnInit {
   // --- Zustand: Modul ---
 
   /** Gewähltes Modul; auf /results zuerst leer. */
-  readonly moduleCode = signal<string | null>(this.daten.moduleCode ?? this.daten.bestehend?.moduleCode ?? null);
+  readonly moduleCode = signal<string | null>(
+    this.daten.moduleCode ?? this.daten.bestehend?.moduleCode ?? null,
+  );
   /** Alle Module für die Modulauswahl (nur auf /results ohne vorgegebenes Modul). */
   readonly modulListe = signal<ModuleDto[]>([]);
   /** Detaildaten des Moduls: geben graded und die Wahlangebote vor. */
@@ -343,7 +387,10 @@ export class ResultDialogComponent implements OnInit {
     } else {
       this.moduleService.getModules().subscribe({
         next: (module) => this.modulListe.set(module),
-        error: (fehler) => this.allgemeinerFehler.set(fehlermeldung(fehler, 'Die Module konnten nicht geladen werden.')),
+        error: (fehler) =>
+          this.allgemeinerFehler.set(
+            fehlermeldung(fehler, 'Die Module konnten nicht geladen werden.'),
+          ),
       });
     }
   }
@@ -438,7 +485,9 @@ export class ResultDialogComponent implements OnInit {
       },
       error: (fehler) => {
         if (this.moduleCode() === code) {
-          this.allgemeinerFehler.set(fehlermeldung(fehler, 'Das Modul konnte nicht geladen werden.'));
+          this.allgemeinerFehler.set(
+            fehlermeldung(fehler, 'Das Modul konnte nicht geladen werden.'),
+          );
         }
       },
     });
@@ -459,7 +508,9 @@ export class ResultDialogComponent implements OnInit {
     if (Object.keys(neu).length > 0) {
       this.feldFehler.set(neu);
     } else {
-      this.allgemeinerFehler.set(fehlermeldung(fehler, 'Die Änderung konnte nicht gespeichert werden.'));
+      this.allgemeinerFehler.set(
+        fehlermeldung(fehler, 'Die Änderung konnte nicht gespeichert werden.'),
+      );
     }
   }
 }

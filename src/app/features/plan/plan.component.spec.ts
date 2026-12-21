@@ -141,8 +141,9 @@ describe('PlanComponent', () => {
     );
     expect(text()).toContain('31 LP');
     expect(text()).toContain('Grenze von 30 LP');
-    expect((element.querySelector('.warnung a') as HTMLAnchorElement).getAttribute('href'))
-      .toBe('/profile');
+    expect((element.querySelector('.warnung a') as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/profile',
+    );
   });
 
   it('sollte einen leeren Plan anzeigen', () => {
@@ -234,7 +235,7 @@ describe('PlanComponent', () => {
     expect(text()).toContain('Das Modul B11 ist bereits im Plan eingeplant.');
   });
 
-    it('sollte den Lade-Spinner nicht durch die Antwort einer anderen Spalte beenden', () => {
+  it('sollte den Lade-Spinner nicht durch die Antwort einer anderen Spalte beenden', () => {
     fixture.detectChanges();
     startAnfragenBeantworten(leererPlan);
 
@@ -319,7 +320,11 @@ describe('PlanComponent', () => {
 
     expect(oeffnen).toHaveBeenCalledWith(
       ResultDialogComponent,
-      expect.objectContaining({ data: { moduleCode: 'B11', bestehend: null } }),
+      expect.objectContaining({
+        data: { moduleCode: 'B11', bestehend: null },
+        maxWidth: '100vw',
+        maxHeight: '100dvh',
+      }),
     );
     // Nach dem Speichern lädt die Seite Plan und Leistungen neu.
     startAnfragenBeantworten(planMitModul);
@@ -502,7 +507,9 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     fixture.detectChanges();
 
     expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([]);
-    expect(component.spalten().find((s) => s.semester === 'WS 2027')?.entries).toEqual([eintragB11]);
+    expect(component.spalten().find((s) => s.semester === 'WS 2027')?.entries).toEqual([
+      eintragB11,
+    ]);
     expect(component.spalten().find((s) => s.semester === 'WS 2027')?.lp).toBe(6);
     expect(component.spalten().find((s) => s.semester === 'WS 2027')?.sws).toBe(4);
   });
@@ -528,7 +535,9 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     } as CdkDragDrop<string, string, PlanEntryDto>);
 
     httpMock.expectNone({ method: 'PUT', url: '/api/plan/entries/10' });
-    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([eintragB11]);
+    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([
+      eintragB11,
+    ]);
   });
 
   it('sollte bei abgelehntem PUT die Fehlermeldung anzeigen und den Eintrag in der alten Spalte belassen', () => {
@@ -563,7 +572,9 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'Das Modul darf nicht in dieses Semester verschoben werden.',
     );
-    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([eintragB11]);
+    expect(component.spalten().find((s) => s.semester === 'WS 2026')?.entries).toEqual([
+      eintragB11,
+    ]);
     expect(component.spalten().find((s) => s.semester === 'WS 2027')?.entries).toEqual([]);
   });
 
@@ -661,7 +672,9 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     // Eigene Quellspalte wird nicht als Drop-Ziel hervorgehoben
     quellListe.entered.emit({ container: quellListe, item: drag, currentIndex: 0 });
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel')).toBeNull();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel'),
+    ).toBeNull();
 
     // Fremde Zielspalte erhält .drop-ziel
     zielListe.entered.emit({ container: zielListe, item: drag, currentIndex: 0 });
@@ -674,7 +687,9 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     // Beim Verlassen verschwindet .drop-ziel wieder
     zielListe.exited.emit({ container: zielListe, item: drag });
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel')).toBeNull();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.semester-card.drop-ziel'),
+    ).toBeNull();
   });
 
   it('sollte beim Ziehen Spalten mit unpassendem Turnus als gesperrt markieren und danach zurücksetzen', () => {
@@ -686,8 +701,8 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    const gesperrt = Array.from(element.querySelectorAll('.semester-card.drop-gesperrt')).map((el) =>
-      el.getAttribute('aria-label'),
+    const gesperrt = Array.from(element.querySelectorAll('.semester-card.drop-gesperrt')).map(
+      (el) => el.getAttribute('aria-label'),
     );
     expect(gesperrt).toEqual(['SS 2027', 'SS 2028']);
 
@@ -719,7 +734,12 @@ describe('PlanComponent – Drag-and-Drop (US-64)', () => {
 
   it('sollte bei einem Modul mit Turnus BEIDE keine Spalte als gesperrt markieren', () => {
     fixture.detectChanges();
-    const eintragB31: PlanEntryDto = { ...eintragB11, id: 11, moduleCode: 'B31', moduleName: 'Modul B31' };
+    const eintragB31: PlanEntryDto = {
+      ...eintragB11,
+      id: 11,
+      moduleCode: 'B31',
+      moduleName: 'Modul B31',
+    };
     startAnfragenBeantworten({
       ...beispielPlan,
       semesters: [

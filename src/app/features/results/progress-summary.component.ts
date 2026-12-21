@@ -136,6 +136,8 @@ export interface SemesterGruppe {
   `,
   styles: [
     `
+      @use '../../../styles/breakpoints' as bp;
+
       .fortschritt {
         margin-bottom: 2rem;
       }
@@ -215,9 +217,25 @@ export interface SemesterGruppe {
         gap: 1rem;
       }
 
-      @media (max-width: 700px) {
+      @include bp.mobile {
         .kennzahlen {
           grid-template-columns: 1fr;
+        }
+        .kopf > span:first-child {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+        .modul {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+        .badge {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+        .anzahlen {
+          justify-content: flex-start;
+          margin-right: 0;
         }
       }
 

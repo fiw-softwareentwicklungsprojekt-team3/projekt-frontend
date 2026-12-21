@@ -15,23 +15,45 @@ import {
 @Component({
   selector: 'app-lsf-import-dialog',
   standalone: true,
-  imports: [MatButtonModule, MatDialogModule, MatProgressSpinnerModule, MatCheckboxModule, FormsModule],
+  imports: [
+    MatButtonModule,
+    MatDialogModule,
+    MatProgressSpinnerModule,
+    MatCheckboxModule,
+    FormsModule,
+  ],
   template: `
     <h2 mat-dialog-title>LSF-PDF importieren</h2>
     <mat-dialog-content class="import-content">
       <p class="hinweis">
-        Hinweis: Die PDF wird ausschließlich lokal in Ihrem Browser gelesen. Persönliche Daten werden ignoriert.
+        Hinweis: Die PDF wird ausschließlich lokal in Ihrem Browser gelesen. Persönliche Daten
+        werden ignoriert.
       </p>
       @if (schritt() === 'upload') {
-        <div class="upload-bereich" (dragover)="$event.preventDefault()" (drop)="dateiDroppen($event)">
+        <div
+          class="upload-bereich"
+          (dragover)="$event.preventDefault()"
+          (drop)="dateiDroppen($event)"
+        >
           <p>Ziehen Sie Ihre LSF-PDF hierher oder wählen Sie eine Datei aus:</p>
-          <input type="file" accept=".pdf,application/pdf" (change)="abhaengigDateiWaehlen($event)" #fileInput />
+          <input
+            type="file"
+            accept=".pdf,application/pdf"
+            (change)="abhaengigDateiWaehlen($event)"
+            #fileInput
+          />
           <button mat-flat-button type="button" (click)="fileInput.click()">Datei auswählen</button>
         </div>
       } @else if (schritt() === 'pruefung' || schritt() === 'speichern') {
         <div class="spinner-bereich">
           <mat-spinner diameter="40"></mat-spinner>
-          <p>{{ schritt() === 'pruefung' ? 'Prüfungsleistungen werden eingelesen und geprüft…' : 'Leistungen werden übernommen…' }}</p>
+          <p>
+            {{
+              schritt() === 'pruefung'
+                ? 'Prüfungsleistungen werden eingelesen und geprüft…'
+                : 'Leistungen werden übernommen…'
+            }}
+          </p>
         </div>
       } @else if (schritt() === 'vorschau') {
         <div class="vorschau-bereich">
@@ -68,19 +90,55 @@ import {
                 <tbody>
                   @for (item of items(); track $index) {
                     <tr>
-                      <td><mat-checkbox [(ngModel)]="item.ausgewaehlt"></mat-checkbox></td>
-                      <td><input class="input-code" [(ngModel)]="item.moduleCode" (blur)="modulCodeGeaendert($index)" /></td>
-                      <td>
+                      <td data-label="Übernehmen">
+                        <mat-checkbox [(ngModel)]="item.ausgewaehlt"></mat-checkbox>
+                      </td>
+                      <td data-label="Modulcode">
+                        <input
+                          class="input-code"
+                          [(ngModel)]="item.moduleCode"
+                          (blur)="modulCodeGeaendert($index)"
+                        />
+                      </td>
+                      <td data-label="Status">
                         <select [(ngModel)]="item.status">
                           <option value="BESTANDEN">Bestanden</option>
                           <option value="NICHT_BESTANDEN">Nicht bestanden</option>
                           <option value="BELEGT">Belegt</option>
                         </select>
                       </td>
-                      <td><input class="input-semester" [(ngModel)]="item.semester" placeholder="WS 2025" /></td>
-                      <td><input class="input-note" [(ngModel)]="item.grade" placeholder="2.3" /></td>
-                      <td><input class="input-versuch" type="number" [(ngModel)]="item.attempts" min="1" /></td>
-                      <td><span class="status-info" [class.neu]="item.typ === 'CREATE'" [class.update]="item.typ === 'UPDATE'">{{ item.hinweis }}</span></td>
+                      <td data-label="Semester">
+                        <input
+                          class="input-semester"
+                          [(ngModel)]="item.semester"
+                          placeholder="WS 2025"
+                        />
+                      </td>
+                      <td data-label="Note">
+                        <input
+                          class="input-note"
+                          inputmode="decimal"
+                          [(ngModel)]="item.grade"
+                          placeholder="2.3"
+                        />
+                      </td>
+                      <td data-label="Versuch">
+                        <input
+                          class="input-versuch"
+                          inputmode="numeric"
+                          type="number"
+                          [(ngModel)]="item.attempts"
+                          min="1"
+                        />
+                      </td>
+                      <td data-label="Info">
+                        <span
+                          class="status-info"
+                          [class.neu]="item.typ === 'CREATE'"
+                          [class.update]="item.typ === 'UPDATE'"
+                          >{{ item.hinweis }}</span
+                        >
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -96,29 +154,192 @@ import {
     <mat-dialog-actions align="end">
       @if (schritt() === 'vorschau') {
         <button mat-button type="button" (click)="zuruecksetzen()">Zurück</button>
-        <button mat-flat-button type="button" [disabled]="laeuft() || !hatAuswahl()" (click)="uebernehmen()">Auswahl übernehmen</button>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="laeuft() || !hatAuswahl()"
+          (click)="uebernehmen()"
+        >
+          Auswahl übernehmen
+        </button>
       }
-      <button mat-button type="button" [disabled]="laeuft()" (click)="dialogRef.close()">Abbrechen</button>
+      <button mat-button type="button" [disabled]="laeuft()" (click)="dialogRef.close()">
+        Abbrechen
+      </button>
     </mat-dialog-actions>
   `,
-  styles: [`
-    .import-content { display: flex; flex-direction: column; gap: 1rem; min-width: 550px; }
-    .hinweis { font-size: 0.9rem; background: #f4f4f4; padding: 0.75rem; border-radius: 6px; margin: 0; }
-    .upload-bereich { border: 2px dashed #aaa; border-radius: 8px; padding: 2rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
-    .upload-bereich input[type="file"] { display: none; }
-    .spinner-bereich { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 2rem; }
-    .vorschau-bereich { display: flex; flex-direction: column; gap: 0.75rem; max-height: 400px; overflow-y: auto; }
-    .tabelle-wrapper { overflow-x: auto; }
-    .vorschau-tabelle { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    .vorschau-tabelle th, .vorschau-tabelle td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
-    .vorschau-tabelle th { background: #f9f9f9; }
-    .input-code { width: 70px; } .input-semester { width: 80px; } .input-note { width: 50px; } .input-versuch { width: 50px; }
-    .status-info { font-weight: 500; } .status-info.neu { color: green; } .status-info.update { color: blue; }
-    .fehler-kasten { background: #fde8e8; border: 1px solid #f8b4b4; color: #9b1c1c; padding: 0.75rem; border-radius: 6px; }
-    .fehler { color: #b00020; margin: 0; }
-    .info-meldung { margin: 0; color: #333; }
-    .leer { text-align: center; padding: 1rem; color: #666; }
-  `]
+  styles: [
+    `
+      @use '../../../styles/breakpoints' as bp;
+
+      .import-content {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
+      }
+      .hinweis {
+        font-size: 0.9rem;
+        background: #f4f4f4;
+        padding: 0.75rem;
+        border-radius: 6px;
+        margin: 0;
+      }
+      .upload-bereich {
+        border: 2px dashed #aaa;
+        border-radius: 8px;
+        padding: 2rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+      }
+      .upload-bereich input[type='file'] {
+        display: none;
+      }
+      .spinner-bereich {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        padding: 2rem;
+      }
+      .vorschau-bereich {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        max-height: 400px;
+        overflow-y: auto;
+      }
+      mat-dialog-content {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      .tabelle-wrapper {
+        overflow-x: auto;
+      }
+      .vorschau-tabelle {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      .vorschau-tabelle th,
+      .vorschau-tabelle td {
+        border: 1px solid #ddd;
+        padding: 0.5rem;
+        text-align: left;
+      }
+      .vorschau-tabelle th {
+        background: #f9f9f9;
+      }
+      .input-code {
+        width: 70px;
+      }
+      .input-semester {
+        width: 80px;
+      }
+      .input-note {
+        width: 50px;
+      }
+      .input-versuch {
+        width: 50px;
+      }
+      .status-info {
+        font-weight: 500;
+      }
+      .status-info.neu {
+        color: green;
+      }
+      .status-info.update {
+        color: blue;
+      }
+      .fehler-kasten {
+        background: #fde8e8;
+        border: 1px solid #f8b4b4;
+        color: #9b1c1c;
+        padding: 0.75rem;
+        border-radius: 6px;
+      }
+      .fehler {
+        color: #b00020;
+        margin: 0;
+      }
+      .info-meldung {
+        margin: 0;
+        color: #333;
+      }
+      .leer {
+        text-align: center;
+        padding: 1rem;
+        color: #666;
+      }
+      @include bp.mobile {
+        mat-dialog-content {
+          max-height: calc(100dvh - 140px);
+        }
+        .vorschau-bereich {
+          max-height: none;
+        }
+        .tabelle-wrapper {
+          overflow-x: visible;
+        }
+        .vorschau-tabelle,
+        .vorschau-tabelle tbody,
+        .vorschau-tabelle tr,
+        .vorschau-tabelle td {
+          display: block;
+          width: 100%;
+        }
+        .vorschau-tabelle thead {
+          display: none;
+        }
+        .vorschau-tabelle tr {
+          border: 1px solid #ddd;
+          border-radius: 6px;
+          margin-bottom: 0.75rem;
+          padding: 0.5rem;
+        }
+        .vorschau-tabelle td {
+          box-sizing: border-box;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.5rem;
+          border: 0;
+          border-bottom: 1px solid #eee;
+          padding: 0.4rem 0;
+          overflow-wrap: anywhere;
+        }
+        .vorschau-tabelle td:last-child {
+          border-bottom: 0;
+        }
+        .vorschau-tabelle td::before {
+          content: attr(data-label);
+          flex: 0 0 40%;
+          font-weight: 500;
+        }
+        .vorschau-tabelle input,
+        .vorschau-tabelle select {
+          box-sizing: border-box;
+          max-width: 60%;
+          min-width: 0;
+          min-height: 44px;
+          font-size: 16px;
+        }
+        .upload-bereich {
+          padding: 1rem;
+        }
+        .upload-bereich button,
+        mat-dialog-actions button {
+          min-height: 44px;
+        }
+        mat-dialog-actions {
+          flex-wrap: wrap;
+        }
+      }
+    `,
+  ],
 })
 export class LsfImportDialogComponent implements OnInit {
   readonly dialogRef = inject(MatDialogRef<LsfImportDialogComponent, string>);
@@ -288,7 +509,16 @@ export class LsfImportDialogComponent implements OnInit {
         hinweis = 'Ändert bestehende Leistung';
       }
 
-      ergebnisse.push({ ausgewaehlt: true, moduleCode: codeCandidate, status, semester, grade, attempts: 1, typ, hinweis });
+      ergebnisse.push({
+        ausgewaehlt: true,
+        moduleCode: codeCandidate,
+        status,
+        semester,
+        grade,
+        attempts: 1,
+        typ,
+        hinweis,
+      });
     }
 
     return { ergebnisse, fehler };
@@ -344,7 +574,8 @@ export class LsfImportDialogComponent implements OnInit {
     return {
       dryRun,
       items: items.map((item) => {
-        const noteText = item.grade !== null && item.grade !== undefined ? String(item.grade).trim() : '';
+        const noteText =
+          item.grade !== null && item.grade !== undefined ? String(item.grade).trim() : '';
         return {
           moduleCode: item.moduleCode.trim(),
           status: item.status,

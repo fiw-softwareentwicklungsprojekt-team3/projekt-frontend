@@ -1,8 +1,11 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, OnInit, inject, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import { fehlermeldung } from '../../core/http/fehlermeldung';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import { ModuleDto, ModuleService } from '../../core/services/module.service';
 import { ResultResponse, ResultService } from '../../core/services/result.service';
 import { ProgressSummaryComponent } from './progress-summary.component';
@@ -12,10 +15,7 @@ import {
   ResultDialogData,
   ResultDialogErgebnis,
 } from './result-dialog.component';
-import {
-  noteText,
-  STATUS_TEXT,
-} from './result-regeln';
+import { noteText, STATUS_TEXT } from './result-regeln';
 
 /**
  * Seite „Meine Leistungen“ für Studierende (US-57): alle Leistungen aus GET /api/results,
@@ -50,12 +50,14 @@ import {
       } @else if (leistungen().length === 0) {
         <p class="leer">Noch keine Leistungen eingetragen.</p>
       } @else {
-        <ul class="liste">
+        <ul class="liste" [class.liste--mobil]="istMobil()">
           @for (l of leistungen(); track l.moduleCode) {
             <li class="karte">
               <div class="kopf">
                 <strong>{{ l.moduleCode }}</strong>
-                <span class="status" [class]="'status--' + l.status">{{ statusText[l.status] }}</span>
+                <span class="status" [class]="'status--' + l.status">{{
+                  statusText[l.status]
+                }}</span>
               </div>
               <div class="name">{{ namen().get(l.moduleCode) ?? '' }}</div>
               <div class="angaben">
@@ -67,9 +69,7 @@ import {
                 <div class="zusatz">Wahlangebot: {{ l.offerCode }}</div>
               }
               @if (l.courseCode || l.courseTitle) {
-                <div class="zusatz">
-                  AWE-Kurs: {{ kursText(l) }}
-                </div>
+                <div class="zusatz">AWE-Kurs: {{ kursText(l) }}</div>
               }
               <button mat-button type="button" class="bearbeiten" (click)="bearbeiten(l)">
                 Bearbeiten
@@ -82,6 +82,8 @@ import {
   `,
   styles: [
     `
+      @use '../../../styles/breakpoints' as bp;
+
       .page-container {
         max-width: 900px;
         margin: 2rem auto;
@@ -112,10 +114,12 @@ import {
         margin: 0;
         padding: 0;
         display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.75rem;
       }
 
       .karte {
+        min-width: 0;
         border: 1px solid var(--htw-grey, #afafaf);
         border-radius: 8px;
         padding: 0.75rem 1rem;
@@ -123,6 +127,7 @@ import {
 
       .kopf {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         gap: 0.5rem;
       }
@@ -165,6 +170,32 @@ import {
         border-radius: 8px;
         padding: 1rem;
       }
+      @include bp.mobile {
+        .page-container {
+          margin: 1rem auto;
+          padding: 0 0.75rem;
+        }
+        .liste,
+        .liste--mobil {
+          grid-template-columns: 1fr;
+        }
+        .header-actions {
+          width: 100%;
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+        .header-actions button,
+        .bearbeiten {
+          min-height: 44px;
+        }
+        .karte,
+        .name,
+        .zusatz,
+        .angaben,
+        .status {
+          overflow-wrap: anywhere;
+        }
+      }
     `,
   ],
 })
@@ -175,6 +206,12 @@ export class ResultsComponent implements OnInit {
   private readonly resultService = inject(ResultService);
   private readonly moduleService = inject(ModuleService);
   private readonly dialog = inject(MatDialog);
+  protected readonly istMobil = toSignal(
+    inject(BreakpointObserver)
+      .observe(APP_BREAKPOINTS.mobile)
+      .pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
   /** Fortschritts-Übersicht oben auf der Seite; wird nach jeder Änderung neu geladen. */
   private readonly fortschritt = viewChild(ProgressSummaryComponent);
 
@@ -222,7 +259,8 @@ export class ResultsComponent implements OnInit {
     // Öffnet den LSF-PDF Import Dialog
     const dialogRef = this.dialog.open(LsfImportDialogComponent, {
       width: '700px',
-      maxWidth: '95vw',
+      maxWidth: '100vw',
+      maxHeight: '100dvh',
     });
     dialogRef.afterClosed().subscribe((result) => {
       if (result === 'gespeichert') {
@@ -246,7 +284,8 @@ export class ResultsComponent implements OnInit {
       .open<ResultDialogComponent, ResultDialogData, ResultDialogErgebnis>(ResultDialogComponent, {
         data: daten,
         width: '480px',
-        maxWidth: '95vw',
+        maxWidth: '100vw',
+        maxHeight: '100dvh',
       })
       .afterClosed()
       .subscribe((ergebnis) => {

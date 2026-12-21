@@ -1,8 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import { APP_BREAKPOINTS } from '../../core/layout/breakpoints';
 import { ProgressResponse } from '../../core/services/progress.service';
 import { ResultResponse } from '../../core/services/result.service';
 import { ResultDialogComponent } from './result-dialog.component';
@@ -19,6 +21,7 @@ describe('ResultsComponent', () => {
   let component: ResultsComponent;
   let httpMock: HttpTestingController;
   let dialogOeffnen: ReturnType<typeof vi.fn>;
+  let breakpointSubject: BehaviorSubject<BreakpointState>;
 
   const bestanden: ResultResponse = {
     moduleCode: 'B11',
@@ -64,12 +67,20 @@ describe('ResultsComponent', () => {
 
   /** Richtet den Dialog-Ersatz ein; er liefert das Ergebnis, mit dem der Dialog angeblich schließt. */
   function mitDialogErgebnis(ergebnis: 'gespeichert' | 'geloescht' | undefined): void {
+    breakpointSubject = new BehaviorSubject<BreakpointState>({
+      matches: false,
+      breakpoints: {},
+    });
     dialogOeffnen = vi.fn().mockReturnValue({ afterClosed: () => of(ergebnis) });
     TestBed.configureTestingModule({
       imports: [ResultsComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: BreakpointObserver,
+          useValue: { observe: () => breakpointSubject.asObservable() },
+        },
         { provide: MatDialog, useValue: { open: dialogOeffnen } },
       ],
     });
@@ -102,9 +113,36 @@ describe('ResultsComponent', () => {
     expect(text()).toContain('Versuch: 1');
   });
 
+  it('sollte bei schmaler Breite auf einspaltige Leistungskarten wechseln', () => {
+    mitDialogErgebnis(undefined);
+    ladenBeantworten([bestanden, awe]);
+
+    const element = fixture.nativeElement as HTMLElement;
+    const liste = element.querySelector('.liste') as HTMLElement;
+    expect(liste.classList).not.toContain('liste--mobil');
+
+    breakpointSubject.next({
+      matches: true,
+      breakpoints: { [APP_BREAKPOINTS.mobile]: true },
+    });
+    fixture.detectChanges();
+
+    expect(liste.classList).toContain('liste--mobil');
+    expect(element.querySelectorAll('.karte').length).toBe(2);
+    expect(text()).toContain('AWE-Kurs: AWE-123 – Rhetorik');
+
+    breakpointSubject.next({ matches: false, breakpoints: {} });
+    fixture.detectChanges();
+    expect(liste.classList).not.toContain('liste--mobil');
+  });
+
   it('sollte den Status in den Statusfarben der Design-Regeln kennzeichnen', () => {
     mitDialogErgebnis(undefined);
-    ladenBeantworten([bestanden, awe, { ...bestanden, moduleCode: 'B12', status: 'NICHT_BESTANDEN', grade: 5.0 }]);
+    ladenBeantworten([
+      bestanden,
+      awe,
+      { ...bestanden, moduleCode: 'B12', status: 'NICHT_BESTANDEN', grade: 5.0 },
+    ]);
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('.status--BESTANDEN')).toBeTruthy();
@@ -132,7 +170,9 @@ describe('ResultsComponent', () => {
     mitDialogErgebnis(undefined);
     // Erst die Modulliste beantworten: Ein Fehler bei den Leistungen bricht die zweite Anfrage ab.
     httpMock.expectOne('/api/modules').flush([]);
-    httpMock.expectOne('/api/results').flush({ message: 'Nicht erlaubt.' }, { status: 403, statusText: 'Forbidden' });
+    httpMock
+      .expectOne('/api/results')
+      .flush({ message: 'Nicht erlaubt.' }, { status: 403, statusText: 'Forbidden' });
     httpMock.expectOne('/api/progress').flush(fortschritt(0));
     fixture.detectChanges();
 
@@ -163,7 +203,11 @@ describe('ResultsComponent', () => {
     // Der Dialog wird ohne Modul und ohne Leistung geöffnet (Modulauswahl im Dialog).
     expect(dialogOeffnen).toHaveBeenCalledWith(
       ResultDialogComponent,
-      expect.objectContaining({ data: { moduleCode: null, bestehend: null } }),
+      expect.objectContaining({
+        data: { moduleCode: null, bestehend: null },
+        maxWidth: '100vw',
+        maxHeight: '100dvh',
+      }),
     );
     // Nach dem Ergebnis „gespeichert“ (PUT) werden Liste und Fortschritt neu geladen.
     ladenBeantworten([bestanden], 6);
@@ -180,7 +224,11 @@ describe('ResultsComponent', () => {
 
     expect(dialogOeffnen).toHaveBeenCalledWith(
       ResultDialogComponent,
-      expect.objectContaining({ data: { moduleCode: 'B11', bestehend: bestanden } }),
+      expect.objectContaining({
+        data: { moduleCode: 'B11', bestehend: bestanden },
+        maxWidth: '100vw',
+        maxHeight: '100dvh',
+      }),
     );
     // Nach dem Ergebnis „geloescht“ (DELETE) werden Liste und Fortschritt neu geladen.
     ladenBeantworten([]);
@@ -207,7 +255,11 @@ describe('ResultsComponent', () => {
 
     expect(dialogOeffnen).toHaveBeenCalledWith(
       LsfImportDialogComponent,
-      expect.objectContaining({ width: '700px', maxWidth: '95vw' }),
+      expect.objectContaining({
+        width: '700px',
+        maxWidth: '100vw',
+        maxHeight: '100dvh',
+      }),
     );
     ladenBeantworten([bestanden], 6);
     expect(text()).toContain('B11');

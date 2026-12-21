@@ -131,6 +131,7 @@ function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new 
                     <input
                       matInput
                       type="number"
+                      inputmode="numeric"
                       name="maxLpPerSemester"
                       [(ngModel)]="gewaehlteLpGrenze"
                       #lpGrenze="ngModel"
@@ -307,6 +308,10 @@ function mehereWintersemester(startSem?: string | null, anzahl = 8, heute = new 
       .page-container {
         margin: 0;
         padding: 0;
+      }
+
+      input[type='number'] {
+        font-size: 16px;
       }
 
       h1 {

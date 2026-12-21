@@ -32,7 +32,9 @@ import {
       <div class="kopf">
         <div class="kopf-links">
           @if (ziehbar()) {
-            <mat-icon class="grip" cdkDragHandle aria-hidden="true" title="Zum Verschieben ziehen">drag_indicator</mat-icon>
+            <mat-icon class="grip" cdkDragHandle aria-hidden="true" title="Zum Verschieben ziehen"
+              >drag_indicator</mat-icon
+            >
           }
           <strong>{{ eintrag().moduleCode }}</strong>
           <span class="lp">{{ eintrag().lp }} LP</span>
@@ -109,6 +111,8 @@ import {
   `,
   styles: [
     `
+      @use '../../../styles/breakpoints' as bp;
+
       :host {
         display: block;
       }
@@ -246,6 +250,31 @@ import {
       .bestaetigung .ja {
         background: var(--status-gesperrt);
         color: white;
+      }
+      @include bp.mobile {
+        .kopf,
+        .aktionen-zeile {
+          flex-wrap: wrap;
+        }
+        .name,
+        .auswahl,
+        .verstoss,
+        .bestaetigung {
+          overflow-wrap: anywhere;
+        }
+        .aktionen-zeile > button {
+          min-height: 44px;
+        }
+        .aktionen-zeile > button[mat-icon-button] {
+          width: 44px;
+          height: 44px;
+        }
+        .verschieben mat-select {
+          font-size: 16px;
+        }
+        .bestaetigung button {
+          min-height: 44px;
+        }
       }
     `,
   ],

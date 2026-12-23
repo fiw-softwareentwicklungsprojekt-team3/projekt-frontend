@@ -13,6 +13,7 @@ import {
   ModuleStatisticsDto,
   StatisticsService,
 } from '../../core/services/statistics.service';
+import { CurriculumHeatmapComponent, HeatmapMetric } from './curriculum-heatmap.component';
 
 /** Gesamtzahl LP im Bachelor. */
 const GESAMT_LP = 180;
@@ -37,7 +38,7 @@ export type ModulHinweis = 'fehler' | 'warnung' | null;
  * „warnung“ bei einer Wiederholungsquote ab {@link WIEDERHOLUNGSQUOTE_WARNUNG} %.
  */
 export function modulHinweis(m: ModuleStatisticsDto): ModulHinweis {
-  if (m.criticalAttemptCount > 0) {
+  if ((m.criticalAttemptCount ?? 0) > 0) {
     return 'fehler';
   }
   return wiederholungsquote(m) >= WIEDERHOLUNGSQUOTE_WARNUNG ? 'warnung' : null;
@@ -88,6 +89,7 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
     MatProgressSpinnerModule,
     MatSelectModule,
     MatTableModule,
+    CurriculumHeatmapComponent,
   ],
   template: `
     <section class="page-container">
@@ -218,6 +220,12 @@ export interface KohortenAnzeige extends CohortStatisticsDto {
             <p>Keine Modul-Statistiken für diese Auswahl vorhanden.</p>
           </div>
         } @else {
+          <app-curriculum-heatmap
+            [modules]="moduleAngezeigt()"
+            [metric]="heatmapMetric()"
+            (metricChange)="heatmapMetric.set($event)"
+          />
+
           <p class="legende">
             <span class="legende-eintrag fehler">
               <mat-icon>error</mat-icon> kritische Versuche (ab 3. Versuch nicht bestanden)
@@ -492,6 +500,8 @@ export class DashboardComponent implements OnInit {
   readonly module = signal<ModuleStatisticsDto[]>([]);
   /** Gewähltes Fachsemester; null = „Alle Fachsemester“. Filtert nur im Frontend. */
   readonly semesterFilter = signal<number | null>(null);
+  /** Bleibt beim Neuladen der Module nach einem Kohortenwechsel erhalten. */
+  readonly heatmapMetric = signal<HeatmapMetric>('repeat');
   readonly moduleLaden = signal(true);
   readonly moduleFehler = signal('');
 

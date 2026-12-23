@@ -42,8 +42,8 @@ export interface ModuleStatisticsDto {
   failedCount: number;
   /** Anzahl Leistungen mit mehr als einem Versuch. */
   repeatCount: number;
-  /** Anzahl NICHT_BESTANDEN ab dem 3. Versuch. */
-  criticalAttemptCount: number;
+  /** Anzahl NICHT_BESTANDEN ab dem 3. Versuch; null bei unterdrückten Kohortendaten (< 5). */
+  criticalAttemptCount: number | null;
   /** Durchschnittsnote der bestandenen Leistungen; null bei unbenoteten Modulen oder ohne Noten. */
   averageGrade: number | null;
 }

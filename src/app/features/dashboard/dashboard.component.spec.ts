@@ -261,6 +261,24 @@ describe('DashboardComponent', () => {
       expect(httpMock.expectOne(istModulRequest).request.params.has('cohort')).toBe(false);
     });
 
+    it('behält den Heatmap-Umschalter beim Kohortenwechsel bei', () => {
+      laden([kohorte('WS 2022'), kohorte('WS 2023')], [modul('B11')]);
+      component.heatmapMetric.set('grade');
+      fixture.detectChanges();
+
+      component.kohorteWaehlen('WS 2023');
+      expect(component.heatmapMetric()).toBe('grade');
+      httpMock.expectOne(istModulRequest).flush([modul('B21', { semester: 2 })]);
+      fixture.detectChanges();
+
+      const gewaehlterUmschalter = fixture.nativeElement.querySelector(
+        'mat-button-toggle[value="grade"]',
+      ) as HTMLElement;
+      expect(gewaehlterUmschalter.classList).toContain('mat-button-toggle-checked');
+      expect(fixture.nativeElement.querySelector('.tile-code')?.textContent).toContain('B21');
+      httpMock.expectNone('/api/statistics/cohorts');
+    });
+
     it('bricht bei schnellen Kohorten-Wechseln den laufenden Request ab', () => {
       laden([kohorte('WS 2022'), kohorte('WS 2023')]);
 
